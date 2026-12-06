@@ -2,7 +2,7 @@ import { DUMP_SCHEMA, type Schema } from './schema.ts'
 import { COLLECTION_STYLE } from './parser/events.ts'
 import { jsToAst } from './ast/from_js.ts'
 import { visit, VISIT_SKIP } from './ast/visit.ts'
-import { type Document } from './ast/nodes.ts'
+import { type Document, type Node } from './ast/nodes.ts'
 import {
   DEFAULT_PRESENTER_OPTIONS,
   present,
@@ -47,27 +47,52 @@ interface DumpOptions extends Omit<PresenterOptions, 'schema'> {
    * sort order.
    *
    * @defaultValue `false`
-   * @deprecated Use {@link transform} to reorder mapping items.
+   * @deprecated Use {@link transform} to reorder mapping items; when
+   * reordering, keep anchored nodes before their aliases.
    */
   sortKeys?: boolean | ((a: any, b: any) => number)
 
   /**
-   * Mutates the generated AST before it is rendered.
+   * Lets you modify document contents, node styles, and document properties
+   * before rendering.
    *
-   * @example Sort mapping keys:
+   * Called once with the generated AST as an array of {@link Document} objects.
+   * Modify the array and its nodes in place; the return value is ignored.
+   *
+   * @example Compact scalar lists in a configuration file:
+   *
+   * Print port numbers on one line while keeping server entries in block style.
+   * Both lists are at the same depth, so the style is chosen by their contents.
    *
    * ```typescript
-   * import { dump, visit } from 'js-yaml'
+   * import { dump, visit, COLLECTION_STYLE } from 'js-yaml'
    *
-   * dump(value, {
+   * const config = {
+   *   ports: [80, 443],
+   *   servers: [
+   *     { host: 'api-1', port: 8080 },
+   *     { host: 'api-2', port: 8080 }
+   *   ]
+   * }
+   *
+   * console.log(dump(config, {
    *   transform: documents => visit(documents, node => {
-   *     if (node.kind === 'mapping') node.items.sort((a, b) => {
-   *       const x = a.key.kind === 'scalar' ? a.key.value : ''
-   *       const y = b.key.kind === 'scalar' ? b.key.value : ''
-   *       return x.localeCompare(y)
-   *     })
+   *     if (node.kind === 'sequence' && node.items.every(item => item.kind === 'scalar')) {
+   *       node.style = COLLECTION_STYLE.FLOW
+   *     }
    *   })
-   * })
+   * }))
+   * ```
+   *
+   * Output:
+   *
+   * ```yaml
+   * ports: [80, 443]
+   * servers:
+   *   - host: api-1
+   *     port: 8080
+   *   - host: api-2
+   *     port: 8080
    * ```
    */
   transform?: (documents: Document[]) => void
@@ -92,6 +117,50 @@ function defaultCompareFn (a: any, b: any) {
   return 0
 }
 
+// Sort mappings and keep anchor definitions at their first occurrence in the
+// resulting tree. jsToAst generates unique anchor names within each document.
+function sortMappingKeys (documents: Document[], compareFn: (a: any, b: any) => number) {
+  for (const doc of documents) {
+    const anchors = new Map<string, Node>()
+
+    visit([doc], node => {
+      if (node.kind !== 'alias' && node.anchor !== undefined) anchors.set(node.anchor, node)
+      if (node.kind !== 'mapping') return
+
+      node.items.sort((a, b) => compareFn(
+        a.key.kind === 'scalar' ? a.key.value : '',
+        b.key.kind === 'scalar' ? b.key.value : ''
+      ))
+    })
+
+    if (anchors.size === 0) continue
+
+    function placeAnchors (node: Node): Node {
+      if (node.anchor !== undefined) {
+        const target = anchors.get(node.anchor)
+        if (!target) return { kind: 'alias', anchor: node.anchor }
+
+        // Consume before descending so recursive references remain aliases.
+        anchors.delete(node.anchor)
+        node = target
+      }
+
+      if (node.kind === 'sequence') {
+        for (let i = 0; i < node.items.length; i++) node.items[i] = placeAnchors(node.items[i])
+      } else if (node.kind === 'mapping') {
+        for (const item of node.items) {
+          item.key = placeAnchors(item.key)
+          item.value = placeAnchors(item.value)
+        }
+      }
+
+      return node
+    }
+
+    if (doc.contents) doc.contents = placeAnchors(doc.contents)
+  }
+}
+
 /**
  * Serializes JS object as a YAML document. By default it can dump every
  * supported YAML type, so it throws an exception if you try to dump regexps or
@@ -108,6 +177,11 @@ function dump (input: any, options: DumpOptions = {}) {
     skipInvalid: opts.skipInvalid
   })
 
+  // Before flowLevel: sorting may move anchored nodes to another depth.
+  if (opts.sortKeys) {
+    sortMappingKeys(documents, opts.sortKeys === true ? defaultCompareFn : opts.sortKeys)
+  }
+
   // flowLevel: every node at this depth switches to flow; the presenter forces
   // everything below into flow too, so the walk stops there.
   if (opts.flowLevel >= 0) {
@@ -118,19 +192,6 @@ function dump (input: any, options: DumpOptions = {}) {
       }
       return VISIT_SKIP
     })
-  }
-
-  if (opts.sortKeys) {
-    const compareFn = opts.sortKeys === true ? defaultCompareFn : opts.sortKeys
-
-    visit(documents, node => {
-    if (node.kind !== 'mapping') return
-
-    node.items.sort((a, b) => compareFn(
-      a.key.kind === 'scalar' ? a.key.value : '',
-      b.key.kind === 'scalar' ? b.key.value : ''
-    ))
-  })
   }
 
   opts.transform(documents)

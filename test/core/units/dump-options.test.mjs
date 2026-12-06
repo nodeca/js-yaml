@@ -69,6 +69,12 @@ describe('dump options', () => {
     assert.equal(dump({ b: 1, a: 2 }, { sortKeys: () => 0 }), 'b: 1\na: 2\n')
   })
 
+  it('sortKeys — keeps anchors before aliases', () => {
+    const shared = { retries: 3 }
+    shared.self = shared
+    load(dump({ worker: shared, api: shared }, { sortKeys: true }))
+  })
+
   it('sortKeys — leaves non-scalar (complex) keys in their original order', () => {
     // A complex key sorts by the key node itself; node-vs-node never compares
     // unequal, so the stable sort preserves insertion order.
