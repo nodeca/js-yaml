@@ -1,4 +1,4 @@
-/*! js-yaml 3.15.2 https://github.com/nodeca/js-yaml */(function(f){if(typeof exports==="object"&&typeof module!=="undefined"){module.exports=f()}else if(typeof define==="function"&&define.amd){define([],f)}else{var g;if(typeof window!=="undefined"){g=window}else if(typeof global!=="undefined"){g=global}else if(typeof self!=="undefined"){g=self}else{g=this}g.jsyaml = f()}})(function(){var define,module,exports;return (function(){function r(e,n,t){function o(i,f){if(!n[i]){if(!e[i]){var c="function"==typeof require&&require;if(!f&&c)return c(i,!0);if(u)return u(i,!0);var a=new Error("Cannot find module '"+i+"'");throw a.code="MODULE_NOT_FOUND",a}var p=n[i]={exports:{}};e[i][0].call(p.exports,function(r){var n=e[i][1][r];return o(n||r)},p,p.exports,r,e,n,t)}return n[i].exports}for(var u="function"==typeof require&&require,i=0;i<t.length;i++)o(t[i]);return o}return r})()({1:[function(require,module,exports){
+/*! js-yaml 3.15.3 https://github.com/nodeca/js-yaml */(function(f){if(typeof exports==="object"&&typeof module!=="undefined"){module.exports=f()}else if(typeof define==="function"&&define.amd){define([],f)}else{var g;if(typeof window!=="undefined"){g=window}else if(typeof global!=="undefined"){g=global}else if(typeof self!=="undefined"){g=self}else{g=this}g.jsyaml = f()}})(function(){var define,module,exports;return (function(){function r(e,n,t){function o(i,f){if(!n[i]){if(!e[i]){var c="function"==typeof require&&require;if(!f&&c)return c(i,!0);if(u)return u(i,!0);var a=new Error("Cannot find module '"+i+"'");throw a.code="MODULE_NOT_FOUND",a}var p=n[i]={exports:{}};e[i][0].call(p.exports,function(r){var n=e[i][1][r];return o(n||r)},p,p.exports,r,e,n,t)}return n[i].exports}for(var u="function"==typeof require&&require,i=0;i<t.length;i++)o(t[i]);return o}return r})()({1:[function(require,module,exports){
 'use strict';
 
 
@@ -1023,6 +1023,10 @@ var CHOMPING_STRIP = 2;
 var CHOMPING_KEEP  = 3;
 
 
+var MAX_SEQ_KEY_ITEMS = 20;
+var MAX_SEQ_KEY_LENGTH = 256;
+
+
 var PATTERN_NON_PRINTABLE         = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x84\x86-\x9F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?:[^\uD800-\uDBFF]|^)[\uDC00-\uDFFF]/;
 var PATTERN_NON_ASCII_LINE_BREAKS = /[\x85\u2028\u2029]/;
 var PATTERN_FLOW_INDICATORS       = /[,\[\]\{\}]/;
@@ -1315,35 +1319,62 @@ function mergeMappings(state, destination, source, overridableKeys) {
   }
 }
 
-function storeMappingPair(state, _result, overridableKeys, keyTag, keyNode, valueNode, startLine, startPos) {
-  var index, quantity;
+// Coerce a constructed key into the string identity a `{}` representation uses.
+// Bound sequence key expansion through aliases. Returns null for a nested array
+// element or a binary key, both of which can explode when stringified.
+function normalizeKey(key) {
+  var result, index, item, remaining, cls, part;
 
-  // The output is a plain object here, so keys can only be strings.
-  // We need to convert keyNode to a string, but doing so can hang the process
-  // (deeply nested arrays that explode exponentially using aliases).
-  if (Array.isArray(keyNode)) {
-    keyNode = Array.prototype.slice.call(keyNode);
+  if (Array.isArray(key)) {
+    result = '';
 
-    for (index = 0, quantity = keyNode.length; index < quantity; index += 1) {
-      if (Array.isArray(keyNode[index])) {
-        throwError(state, 'nested arrays are not supported inside keys');
+    for (index = 0; index < key.length; index += 1) {
+      if (index === MAX_SEQ_KEY_ITEMS || result.length === MAX_SEQ_KEY_LENGTH) return result + '...';
+
+      item = key[index];
+      if (Array.isArray(item)) return null;
+
+      if (index > 0) result += ',';
+      remaining = MAX_SEQ_KEY_LENGTH - result.length;
+
+      if (item === null || typeof item === 'undefined') {
+        item = '';
+      } else if (typeof item === 'object') {
+        cls = _class(item);
+        if (cls === '[object Object]') item = '[object Object]';
+        else if (cls === '[object Uint8Array]') item = '[Binary]';
       }
 
-      if (typeof keyNode === 'object' && _class(keyNode[index]) === '[object Object]') {
-        keyNode[index] = '[object Object]';
-      }
+      part = String(item);
+      if (part.length > remaining) return result + part.slice(0, remaining) + '...';
+      result += part;
     }
+
+    return result;
   }
 
-  // Avoid code execution in load() via toString property
-  // (still use its own toString for arrays, timestamps,
-  // and whatever user schema extensions happen to have @@toStringTag)
-  if (typeof keyNode === 'object' && _class(keyNode) === '[object Object]') {
-    keyNode = '[object Object]';
+  // Avoid calling a plain mapping's own toString property. Timestamps and
+  // custom types still use their own conversion.
+  if (typeof key === 'object' && key !== null) {
+    cls = _class(key);
+    if (cls === '[object Object]') return '[object Object]';
+    if (cls === '[object Uint8Array]') return null;
   }
 
+  return String(key);
+}
 
-  keyNode = String(keyNode);
+function storeMappingPair(state, _result, overridableKeys, keyTag, keyNode, valueNode, startLine, startPos) {
+  var index, quantity, normalizedKey;
+
+  normalizedKey = normalizeKey(keyNode);
+  if (normalizedKey === null) {
+    throwError(state, Array.isArray(keyNode)
+      ? 'nested arrays are not supported inside keys'
+      : 'binary keys are not supported');
+  }
+
+  keyNode = normalizedKey;
 
   if (_result === null) {
     _result = {};
