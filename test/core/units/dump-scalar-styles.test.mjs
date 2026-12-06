@@ -62,12 +62,17 @@ describe('Scalar style dump:', () => {
         ['foo:', "'foo:'\n"],
         // A hash starts a comment only after separation whitespace.
         ['foo#bar', 'foo#bar\n'],
-        ['foo #bar', "'foo #bar'\n"]
+        ['foo #bar', "'foo #bar'\n"],
+        // Mapping keys: document markers bind only at column 0.
+        [{ '--- x': 1 }, "'--- x': 1\n"],
+        [{ '... x': 1 }, "'... x': 1\n"],
+        [{ a: { '... x': 1 } }, 'a:\n  ... x: 1\n'],
+        [[{ '... x': 1 }], '- ... x: 1\n']
       ]
 
-      for (const [string, expected] of cases) {
-        assert.strictEqual(dump(string), expected)
-        assert.strictEqual(load(expected), string)
+      for (const [input, expected] of cases) {
+        assert.strictEqual(dump(input), expected)
+        assert.deepStrictEqual(load(expected), input)
       }
     })
 

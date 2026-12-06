@@ -179,7 +179,15 @@ function scalarLayout (state: PresenterState, node: ScalarNode, parent: Readonly
     flowOnly,
     shiftOfParent,
     shiftOfContent,
-    shiftOfFirstLine: level === 0 ? 0 : state.indent * level,
+    // Indent of the scalar's first line. At 0, `---` and `...` would read as
+    // document markers.
+    // - Block mapping key: written at its mapping's indent, one level less
+    //   than the key's own `level`.
+    // - Anything else: `indent * level`. This includes flow mapping keys:
+    //   they follow `{` or `,` and never start a line.
+    shiftOfFirstLine: isKey && !flowOnly
+      ? state.indent * (level - 1)
+      : (level === 0 ? 0 : state.indent * level),
     presenterOptions: state,
     allowedStylesMask: 0,
     style: node.style
