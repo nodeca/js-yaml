@@ -1410,8 +1410,12 @@ function readDocument (state: ParserState) {
       state.position === state.lineStart &&
       state.input.charCodeAt(state.position) === 0x2E/* . */ &&
       testDocumentSeparator(state)) {
+    const markerLine = state.line
     state.position += 3
     skipSeparationSpace(state, true)
+    if (state.line === markerLine && state.position < state.length) {
+      throwError(state, 'end of the stream or a document separator is expected')
+    }
     return
   }
 

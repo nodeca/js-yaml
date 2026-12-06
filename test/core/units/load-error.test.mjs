@@ -152,6 +152,10 @@ x
   {
     name: 'tab indentation in a later block sequence entry',
     source: ' - foo\n \t- bar\n'
+  },
+  {
+    name: 'content after document end marker that closes no document',
+    source: '... foo: 1\n'
   }
 ]
 
