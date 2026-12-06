@@ -20,7 +20,7 @@ import { floatJsonTag } from './tag/scalar/float_json.ts'
 import { floatYaml11Tag } from './tag/scalar/float_yaml11.ts'
 import { mergeTag } from './tag/scalar/merge.ts'
 import { binaryTag } from './tag/scalar/binary.ts'
-import { timestampTag } from './tag/scalar/timestamp.ts'
+import { timestampTag, YAML_DATE_REGEXP, YAML_TIMESTAMP_REGEXP } from './tag/scalar/timestamp.ts'
 import { seqTag } from './tag/sequence/seq.ts'
 import { omapTag } from './tag/sequence/omap.ts'
 import { pairsTag } from './tag/sequence/pairs.ts'
@@ -329,7 +329,8 @@ const YAML11_SCHEMA = new Schema([
  *
  * The schema is based on YAML 1.1, but extends `!!int` and `!!float` to accept
  * both YAML 1.1 and Core Schema forms, since Core Schema supports some forms
- * that YAML 1.1 does not.
+ * that YAML 1.1 does not. `!!timestamp` also accepts invalid dates of the
+ * timestamp shape (e.g. `2023-02-30`), as js-yaml 3.x/4.x does.
  *
  * @category Schemas
  */
@@ -347,6 +348,11 @@ const DUMP_SCHEMA = YAML11_SCHEMA.withTags(
       const result = floatYaml11Tag.resolve(source, isExplicit, tagName)
       return result === NOT_RESOLVED ? floatCoreTag.resolve(source, isExplicit, tagName) : result
     }
+  },
+  {
+    ...timestampTag,
+    resolve: (source) =>
+      YAML_DATE_REGEXP.test(source) || YAML_TIMESTAMP_REGEXP.test(source) ? new Date(NaN) : NOT_RESOLVED
   }
 )
 

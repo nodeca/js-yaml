@@ -100,4 +100,10 @@ const timestampTag = defineScalarTag('tag:yaml.org,2002:timestamp', {
   represent: (object: Date) => object.toISOString()
 })
 
-export { timestampTag }
+export {
+  timestampTag,
+  // Only for the dumper: js-yaml 3.x/4.x and other YAML 1.1 parsers resolve
+  // a timestamp by these patterns alone, even an invalid date like 2023-02-30.
+  YAML_DATE_REGEXP,
+  YAML_TIMESTAMP_REGEXP
+}
