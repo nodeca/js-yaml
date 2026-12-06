@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [5.5.1] - 2026-12-06
+
+### Changed
+- Simplify the parser property loop when no tag or anchor is present, #808.
+- Truncate long sequence keys and reject binary keys in `legacyMapTag`.
+
+### Fixed
+- Fix dumping shared references with `sortKeys`, #815.
+- Quote mapping keys that could be mistaken for document markers, #805.
+- Quote strings resembling invalid dates or timestamps for js-yaml 3.x/4.x
+  compatibility, #810.
+- Use double quotes instead of root block scalars requiring an indentation
+  indicator, #816.
+- Reject content after `...` on the same line.
+
+
 ## [5.5.0] - 2026-10-16
 
 ### Changed
@@ -788,6 +804,7 @@ architectural improvements before moving forward.
 - First public release
 
 
+[5.5.1]: https://github.com/nodeca/js-yaml/compare/5.5.0...5.5.1
 [5.5.0]: https://github.com/nodeca/js-yaml/compare/5.4.3...5.5.0
 [5.4.3]: https://github.com/nodeca/js-yaml/compare/5.4.2...5.4.3
 [5.4.2]: https://github.com/nodeca/js-yaml/compare/5.4.1...5.4.2
