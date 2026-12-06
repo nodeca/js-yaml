@@ -23,6 +23,13 @@ describe('parser', () => {
     )
   })
 
+  it('preserves leading spaces in a root block scalar with explicit indentation', () => {
+    // YAML 1.2.2 uses a parent indent of -1 at root. yaml/PyYAML use 0 instead,
+    // diverging from the spec. We may revisit this behavior for interoperability:
+    // https://github.com/nodeca/js-yaml/issues/816
+    assert.equal(load('|3-\n     a\n  b \n\n   c\n    d\n'), '   a\nb \n\n c\n  d')
+  })
+
   it('ends a whitespace-only block scalar at a less indented line', () => {
     assert.deepEqual(load('a: |+\n   \nb: 1\n'), { a: '\n', b: 1 })
     assert.deepEqual(load('a:\n  b: |+\n      \n  c: 1\n'), { a: { b: '\n', c: 1 } })

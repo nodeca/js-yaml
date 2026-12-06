@@ -143,13 +143,10 @@ describe('Scalar style dump:', () => {
       assert.strictEqual(dump(`${content}\n\n\n`), `|+\n${indented}\n\n\n...\n`)
     })
 
-    it('accepts leading whitespace', () => {
-      assert.strictEqual(dump(`   ${content}`), `|3-\n   ${indented}\n`)
-    })
-
     it('falls back to quoting when required indent indicator is too large', () => {
-      assert.strictEqual(dump(' these go\nup to\neleven', { indent: 11 }),
-        '" these go\\nup to\\neleven"\n')
+      // Nest the value to exercise the digit limit rather than root compatibility.
+      assert.strictEqual(dump({ text: ' these go\nup to\neleven' }, { indent: 11 }),
+        'text: " these go\\nup to\\neleven"\n')
     })
   })
 

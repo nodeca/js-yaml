@@ -20,6 +20,7 @@ const DEFAULT_SCALAR_STYLE_RULES = {
   doubleQuoteWhitespaceOnly,
   applyForceQuotesOption,
   tryLongOrMultilineAsBlock,
+  forbidRootBlockScalarWithIndentIndicator,
   quoteInvalidPlain,
   fallbackToDoubleQuoted
 } as const
@@ -125,6 +126,14 @@ function tryLongOrMultilineAsBlock (layout: ScalarLayout): void {
   } else if (multiline) {
     layout.style = SCALAR_STYLE.LITERAL_BLOCK
   }
+}
+
+function forbidRootBlockScalarWithIndentIndicator (layout: ScalarLayout): void {
+  if (layout.parent !== null) return
+  if (layout.style !== SCALAR_STYLE.LITERAL_BLOCK && layout.style !== SCALAR_STYLE.FOLDED_BLOCK) return
+
+  // Parsers disagree on root indentation: https://github.com/nodeca/js-yaml/issues/816
+  if (/^\n* /.test(layout.node.value)) layout.style = SCALAR_STYLE.DOUBLE_QUOTED
 }
 
 function quoteInvalidPlain (layout: ScalarLayout): void {
