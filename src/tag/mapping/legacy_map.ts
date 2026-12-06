@@ -1,38 +1,56 @@
 import { defineMappingTag } from '../../tag.ts'
 import { isPlainObject } from '../../common/object.ts'
 
+const MAX_SEQ_KEY_ITEMS = 20
+const MAX_SEQ_KEY_LENGTH = 256
+
 // Coerce a constructed key into the string identity a `{}` representation uses.
-// Returns null for a nested array key (an array element that is itself an
-// array), which would otherwise blow up exponentially when stringified via
-// aliases.
+// Bound sequence key expansion through aliases. Returns null for a nested array
+// element or a binary key, both of which can explode when stringified.
 function normalizeKey (key: unknown): string | null {
   if (Array.isArray(key)) {
-    const array = Array.prototype.slice.call(key) as unknown[]
+    let result = ''
 
-    for (let index = 0; index < array.length; index++) {
-      if (Array.isArray(array[index])) return null
+    for (let index = 0; index < key.length; index++) {
+      if (index === MAX_SEQ_KEY_ITEMS || result.length === MAX_SEQ_KEY_LENGTH) return result + '...'
 
-      if (typeof array[index] === 'object' &&
-          Object.prototype.toString.call(array[index]) === '[object Object]') {
-        array[index] = '[object Object]'
+      let item = key[index]
+      if (Array.isArray(item)) return null
+
+      if (index > 0) result += ','
+      const remaining = MAX_SEQ_KEY_LENGTH - result.length
+
+      if (item === null || item === undefined) {
+        item = ''
+      } else if (typeof item === 'object') {
+        const cls = Object.prototype.toString.call(item)
+        if (cls === '[object Object]') item = '[object Object]'
+        else if (cls === '[object Uint8Array]') item = '[Binary]'
       }
+
+      const part = String(item)
+      if (part.length > remaining) return result + part.slice(0, remaining) + '...'
+      result += part
     }
 
-    return String(array)
+    return result
   }
 
-  if (typeof key === 'object' &&
-      Object.prototype.toString.call(key) === '[object Object]') {
-    return '[object Object]'
+  if (typeof key === 'object' && key !== null) {
+    const cls = Object.prototype.toString.call(key)
+    if (cls === '[object Object]') return '[object Object]'
+    if (cls === '[object Uint8Array]') return null
   }
 
   return String(key)
 }
 
 /**
- * This implementation exists solely to reproduce v4 behavior exactly. Its use
- * is strongly discouraged. If complex or non-string keys are needed, use
- * {@link realMapTag} instead.
+ * This implementation preserves v4-style key coercion, but truncates sequence
+ * keys after 20 elements or 256 characters, appending `...` when truncated.
+ * Binary keys are rejected; binary elements of sequence keys become `[Binary]`.
+ * Its use is strongly discouraged. If complex or non-string keys are needed,
+ * use {@link realMapTag} instead.
  *
  * @category Tags
  */
@@ -48,7 +66,11 @@ const legacyMapTag = defineMappingTag('tag:yaml.org,2002:map', {
   },
   addPair: (container, key, value) => {
     const normalizedKey = normalizeKey(key)
-    if (normalizedKey === null) return 'nested arrays are not supported inside keys'
+    if (normalizedKey === null) {
+      return Array.isArray(key)
+        ? 'nested arrays are not supported inside keys'
+        : 'binary keys are not supported'
+    }
     if (normalizedKey === '__proto__') {
       // Define as an own data property so a literal `__proto__` key stays data
       // and never invokes the prototype setter.
