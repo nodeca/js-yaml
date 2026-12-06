@@ -50,4 +50,14 @@ describe('Pathological tests', function () {
       }, /merge keys exceeded maxTotalMergeKeys/)
     })
   })
+
+  describe('Sequence key aliases', function () {
+    it('loads a sequence key with large string alias fan-out without expanding it', function () {
+      // Unbounded stringification would create a key with over 10 billion characters.
+      const source = `scalar: &s ${'x'.repeat(100000)}\n` +
+        `? [${Array(100000).fill('*s').join(', ')}]\n: value\n`
+
+      assert.doesNotThrow(function () { yaml.load(source) })
+    })
+  })
 })
