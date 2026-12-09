@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [5.6.0] - 2026-12-09
+
+### Added
+- Added `checkPattern` for scalar tags: checks implicit patterns from the
+  YAML specification for safe string quoting when dumping. Falls back to
+  `resolve` if omitted.
+
+### Fixed
+- Quote strings matching implicit tag patterns, #817.
+
+
 ## [5.5.1] - 2026-12-06
 
 ### Changed

@@ -197,19 +197,16 @@ const schema = CORE_SCHEMA.withTags({ ...nullCoreTag, represent: () => '~' })
 dump({ value: null }, { schema })
 ```
 
-If you style int/float and want to keep quoting safe, patch `resolve` too, as the
-default dump schema does:
+If you style int/float and want to keep quoting safe, patch `checkPattern` too,
+as the default dump schema does:
 
 ```js
-import { YAML11_SCHEMA, dump, NOT_RESOLVED, intYaml11Tag, intCoreTag } from 'js-yaml'
+import { YAML11_SCHEMA, dump, intYaml11Tag, intCoreTag } from 'js-yaml'
 
 const schema = YAML11_SCHEMA.withTags({
   ...intYaml11Tag,
   represent: (value) => value >= 0 ? `0x${value.toString(16)}` : value.toString(10),
-  resolve: (source, isExplicit) => {
-    const result = intYaml11Tag.resolve(source, isExplicit)
-    return result === NOT_RESOLVED ? intCoreTag.resolve(source, isExplicit) : result
-  }
+  checkPattern: (source) => intYaml11Tag.checkPattern(source) || intCoreTag.checkPattern(source)
 })
 ```
 

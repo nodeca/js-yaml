@@ -24,10 +24,9 @@ interface ScalarTagOptions<Result> {
   matchByTagPrefix?: boolean
 
   /**
-   * Set of `source.charAt(0)` keys for which `resolve` may succeed (a superset
-   * of what it really matches). A key is either a single character or '' (empty
-   * source). `null` means "no constraint, always try". Used by the composer to
-   * dispatch implicit scalars by first character without running every resolver.
+   * Set of `source.charAt(0)` keys covering all implicit matches of `resolve`
+   * and `checkPattern`; extra keys are allowed. Use `''` for empty source.
+   * `null` means "no constraint, always try".
    */
   implicitFirstChars?: readonly string[] | null
 
@@ -39,9 +38,10 @@ interface ScalarTagOptions<Result> {
   resolve: (source: string, isExplicit: boolean, tagName: string) => Result | typeof NOT_RESOLVED
 
   /**
-   * Whether plain scalar text has this tag's implicit form, even if `resolve`
-   * cannot construct a value from it (e.g. numeric overflow). Defaults to
-   * `resolve` succeeding for implicit `source`.
+   * Checks text against the tag's implicit patterns (the YAML specification's
+   * regular expressions for standard tags). Used by the dumper to quote
+   * matching strings even if `resolve` rejects them, e.g. numeric overflow.
+   * Falls back to `resolve(source, false, tagName) !== NOT_RESOLVED` if omitted.
    */
   checkPattern?: (source: string) => boolean
 
