@@ -17,8 +17,12 @@ const YAML_FLOAT_SPECIAL_PATTERN = new RegExp(
   // .nan
   '|\\.(?:nan|NaN|NAN))$')
 
+function checkYamlFloat (source: string) {
+  return YAML_FLOAT_PATTERN.test(source)
+}
+
 function resolveYamlFloat (source: string) {
-  if (!YAML_FLOAT_PATTERN.test(source)) return NOT_RESOLVED
+  if (!checkYamlFloat(source)) return NOT_RESOLVED
 
   let value = source.toLowerCase()
   const sign = value[0] === '-' ? -1 : 1
@@ -51,6 +55,7 @@ const floatCoreTag = defineScalarTag('tag:yaml.org,2002:float', {
   // ('.inf'/'.nan' start with '.').
   implicitFirstChars: ['-', '+', '.', ...'0123456789'],
   resolve: resolveYamlFloat,
+  checkPattern: checkYamlFloat,
   identify: (object) =>
     // No ancient boxed numbers support
     typeof object === 'number' &&

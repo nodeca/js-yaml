@@ -146,7 +146,7 @@ function canUsePlain (layout: ScalarLayout): boolean {
   }
 
   // Outside the plain-syntax BNF: preserve the node tag under implicit resolution.
-  const resolvedTag = layout.presenterOptions.schema.resolveImplicitScalarTag(str).tag.tagName
+  const resolvedTag = layout.presenterOptions.schema.checkImplicitScalarTag(str).tagName
 
   if (!layout.node.tagged && resolvedTag !== layout.node.tag) return false
 

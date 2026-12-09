@@ -17,6 +17,10 @@ const YAML_FLOAT_EXPLICIT_PATTERN = new RegExp(
   // .nan
   '|\\.(?:nan|NaN|NAN))$')
 
+function checkYamlFloat (source: string) {
+  return YAML_FLOAT_IMPLICIT_PATTERN.test(source)
+}
+
 function resolveYamlFloat (source: string, isExplicit: boolean) {
   if (isExplicit) {
     if (!YAML_FLOAT_EXPLICIT_PATTERN.test(source)) return NOT_RESOLVED
@@ -33,7 +37,7 @@ function resolveYamlFloat (source: string, isExplicit: boolean) {
     return Number.isFinite(result) ? result : NOT_RESOLVED
   }
 
-  if (!YAML_FLOAT_IMPLICIT_PATTERN.test(source)) return NOT_RESOLVED
+  if (!checkYamlFloat(source)) return NOT_RESOLVED
 
   const result = Number(source)
 
@@ -57,6 +61,7 @@ const floatJsonTag = defineScalarTag('tag:yaml.org,2002:float', {
   // Superset of source.charAt(0) over all matched inputs: optional '-' or digit.
   implicitFirstChars: ['-', ...'0123456789'],
   resolve: resolveYamlFloat,
+  checkPattern: checkYamlFloat,
   identify: (object) =>
     // No ancient boxed numbers support
     typeof object === 'number' &&

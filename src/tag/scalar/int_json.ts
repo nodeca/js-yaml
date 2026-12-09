@@ -32,10 +32,14 @@ function parseYamlInteger (source: string) {
   return sign * parseInt(value, 10)
 }
 
+function checkYamlInteger (source: string) {
+  return YAML_INTEGER_IMPLICIT_PATTERN.test(source)
+}
+
 function resolveYamlInteger (source: string, isExplicit: boolean) {
   if (isExplicit) {
     if (!YAML_INTEGER_EXPLICIT_PATTERN.test(source)) return NOT_RESOLVED
-  } else if (!YAML_INTEGER_IMPLICIT_PATTERN.test(source)) {
+  } else if (!checkYamlInteger(source)) {
     return NOT_RESOLVED
   }
 
@@ -49,6 +53,7 @@ const intJsonTag = defineScalarTag('tag:yaml.org,2002:int', {
   // Superset of source.charAt(0) over all matched inputs: optional '-' or digit.
   implicitFirstChars: ['-', ...'0123456789'],
   resolve: resolveYamlInteger,
+  checkPattern: checkYamlInteger,
   identify: (object) =>
     // No ancient boxed numbers support
     Number.isInteger(object) &&

@@ -86,6 +86,9 @@ describe('Scalar style dump:', () => {
       // Invalid dates of timestamp shape, resolved as dates by js-yaml 3.x/4.x.
       assert.strictEqual(dump('2023-02-30'), '\'2023-02-30\'\n')
       assert.strictEqual(dump('2023-01-01 24:00:00'), '\'2023-01-01 24:00:00\'\n')
+      // Overflowing numbers, loaded as strings by js-yaml but as numbers by others.
+      assert.strictEqual(dump('61e9540'), "'61e9540'\n")
+      assert.strictEqual(dump('9'.repeat(400)), `'${'9'.repeat(400)}'\n`)
     })
 
     it('quote leading/trailing whitespace', () => {

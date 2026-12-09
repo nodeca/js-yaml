@@ -35,8 +35,12 @@ function parseYamlInteger (source: string) {
   return sign * parseInt(value, 10)
 }
 
+function checkYamlInteger (source: string) {
+  return YAML_INTEGER_PATTERN.test(source)
+}
+
 function resolveYamlInteger (source: string) {
-  if (!YAML_INTEGER_PATTERN.test(source)) return NOT_RESOLVED
+  if (!checkYamlInteger(source)) return NOT_RESOLVED
 
   const result = parseYamlInteger(source)
   return Number.isFinite(result) ? result : NOT_RESOLVED
@@ -48,6 +52,7 @@ const intYaml11Tag = defineScalarTag('tag:yaml.org,2002:int', {
   // Superset of source.charAt(0) over all matched inputs: optional sign + decimal digit.
   implicitFirstChars: ['-', '+', ...'0123456789'],
   resolve: resolveYamlInteger,
+  checkPattern: checkYamlInteger,
   identify: (object) =>
     // No ancient boxed numbers support
     Number.isInteger(object) &&

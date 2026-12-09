@@ -39,6 +39,13 @@ interface ScalarTagOptions<Result> {
   resolve: (source: string, isExplicit: boolean, tagName: string) => Result | typeof NOT_RESOLVED
 
   /**
+   * Whether plain scalar text has this tag's implicit form, even if `resolve`
+   * cannot construct a value from it (e.g. numeric overflow). Defaults to
+   * `resolve` succeeding for implicit `source`.
+   */
+  checkPattern?: (source: string) => boolean
+
+  /**
    * Selects this tag for a JavaScript value when dumping. Use `() => false`
    * for load-only tags.
    */
@@ -209,6 +216,8 @@ function defineScalarTag<Result> (tagName: string, options: ScalarTagOptions<Res
     matchByTagPrefix: options.matchByTagPrefix ?? false,
     implicitFirstChars: options.implicitFirstChars ?? null,
     resolve: options.resolve,
+    checkPattern: options.checkPattern ??
+      (source => options.resolve(source, false, tagName) !== NOT_RESOLVED),
     identify: options.identify,
     represent: options.represent ?? (data => String(data)),
     representTagName: options.representTagName ?? (() => tagName)
