@@ -815,6 +815,7 @@ architectural improvements before moving forward.
 - First public release
 
 
+[5.6.0]: https://github.com/nodeca/js-yaml/compare/5.5.1...5.6.0
 [5.5.1]: https://github.com/nodeca/js-yaml/compare/5.5.0...5.5.1
 [5.5.0]: https://github.com/nodeca/js-yaml/compare/5.4.3...5.5.0
 [5.4.3]: https://github.com/nodeca/js-yaml/compare/5.4.2...5.4.3
