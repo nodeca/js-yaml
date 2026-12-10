@@ -36,4 +36,9 @@ describe('parser', () => {
     // Leading empty lines longer than the first content line are still an error
     assert.throws(() => load('a: |\n   \n b\n'), /bad indentation/)
   })
+
+  it('rejects out-of-range Unicode escapes', () => {
+    // The maximum Unicode code point is 0x10FFFF.
+    assert.throws(() => parseEvents(String.raw`a: "\U00110000"`, {}), /expected a valid Unicode code point \(1:5\)/)
+  })
 })

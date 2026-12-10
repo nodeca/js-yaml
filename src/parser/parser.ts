@@ -593,6 +593,7 @@ function readDoubleQuotedScalar (state: ParserState, nodeIndent: number, props: 
 
     if (ch === 0x5C/* \ */) {
       simple = false
+      const escapeStart = state.position
       const escaped = state.input.charCodeAt(++state.position)
 
       if (isEol(escaped)) {
@@ -601,14 +602,22 @@ function readDoubleQuotedScalar (state: ParserState, nodeIndent: number, props: 
         state.position++
       } else {
         let hexLength = escapedHexLen(escaped)
+        let codePoint = 0
 
         if (hexLength === 0) throwError(state, 'unknown escape sequence')
 
         while (hexLength-- > 0) {
           state.position++
-          if (fromHexCode(state.input.charCodeAt(state.position)) < 0) {
+          const digit = fromHexCode(state.input.charCodeAt(state.position))
+          if (digit < 0) {
             throwError(state, 'expected hexadecimal character')
           }
+          // Avoid signed 32-bit overflow for eight-digit escapes.
+          codePoint = codePoint * 16 + digit
+        }
+        if (codePoint > 0x10FFFF) {
+          state.position = escapeStart
+          throwError(state, 'expected a valid Unicode code point')
         }
         state.position++
       }
