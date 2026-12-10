@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 
 import assert from 'node:assert'
-import { dump, load } from 'js-yaml'
+import { dump, load, JSON_SCHEMA } from 'js-yaml'
 
 // Indents lines by 2 spaces. Empty lines (\n only) are not indented.
 function indent (string) {
@@ -122,6 +122,10 @@ describe('Scalar style dump:', () => {
 
     it('quotes an empty scalar with double quotes under quoteStyle: double', () => {
       assert.strictEqual(dump('', { quoteStyle: 'double' }), '""\n')
+    })
+
+    it('quotes empty strings even when the schema has no implicit empty null (#818)', () => {
+      assert.strictEqual(load(dump('', { schema: JSON_SCHEMA }), { schema: JSON_SCHEMA }), '')
     })
 
     it('double-quotes whitespace-only strings', () => {

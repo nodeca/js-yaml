@@ -125,6 +125,11 @@ const C_FORBIDDEN_CONTENT = /^(?:---|\.\.\.)(?=$|[ \t\n\r])/m
 function canUsePlain (layout: ScalarLayout): boolean {
   const str = layout.node.value
 
+  // Schemas such as failsafe and JSON don't resolve empty scalars as null.
+  // Force quoting in such cases to avoid ambiguity and empty content at the document root.
+  if (str === '' && !layout.node.tagged &&
+      layout.node.tag === layout.presenterOptions.schema.defaultScalarTag.tagName) return false
+
   // Allow null to be rendered as an empty scalar; its tag is checked below.
   if (str !== '') {
     const nsPlain = layout.isKey
