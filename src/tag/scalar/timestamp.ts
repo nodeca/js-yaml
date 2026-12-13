@@ -101,7 +101,12 @@ const timestampTag = defineScalarTag('tag:yaml.org,2002:timestamp', {
   implicitFirstChars: [...'0123456789'],
   resolve: resolveYamlTimestamp,
   checkPattern: checkYamlTimestamp,
-  identify: (object) => object instanceof Date,
+  // Patterns allow only 4-digit years. Invalid Date gives NaN and fails too.
+  identify: (object) => {
+    if (!(object instanceof Date)) return false
+    const year = object.getUTCFullYear()
+    return year >= 0 && year <= 9999
+  },
   represent: (object: Date) => object.toISOString()
 })
 

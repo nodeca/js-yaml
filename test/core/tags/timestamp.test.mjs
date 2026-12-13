@@ -48,6 +48,10 @@ describe('tags', () => {
     assert.throws(() => { load('!!timestamp', { schema: YAML11_SCHEMA }) }, YAMLException)
   })
 
+  it('timestamp does not dump unrepresentable dates', () => {
+    assert.throws(() => dump(new Date(Date.UTC(10000, 0, 1))), /unacceptable kind/)
+  })
+
   it('timestamp rejects values normalized by Date', () => {
     const invalid = [
       '2023-99-99',
