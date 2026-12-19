@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [5.6.1] - 2026-12-19
+
+### Changed
+- Publish to npm with provenance.
+
+### Fixed
+- Quote empty strings when dumping with schemas that do not resolve empty
+  scalars to `null`, #818.
+- Reject Unicode escapes above `U+10FFFF` in double-quoted scalars, #819.
+- Reject `Date` values with UTC years outside `0000`–`9999` when dumping, #820.
+
+
 ## [5.6.0] - 2026-12-09
 
 ### Added
@@ -815,6 +827,7 @@ architectural improvements before moving forward.
 - First public release
 
 
+[5.6.1]: https://github.com/nodeca/js-yaml/compare/5.6.0...5.6.1
 [5.6.0]: https://github.com/nodeca/js-yaml/compare/5.5.1...5.6.0
 [5.5.1]: https://github.com/nodeca/js-yaml/compare/5.5.0...5.5.1
 [5.5.0]: https://github.com/nodeca/js-yaml/compare/5.4.3...5.5.0
