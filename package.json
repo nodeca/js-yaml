@@ -62,10 +62,8 @@
     "build": "node support/build-dist.mjs",
     "demo": "npm run lint && node support/build_demo.mjs && npm run doc",
     "doc": "typedoc",
-    "demo:publish": "npm run demo && gh-pages -d demo -f",
     "benchmark:deps": "npm install --prefix benchmark/extra/",
-    "prepack": "npm test && npm run build && npm run demo",
-    "postpublish": "npm run demo:publish"
+    "prepack": "npm test"
   },
   "dependencies": {
     "argparse": "^3.0.3"
@@ -77,7 +75,6 @@
     "codemirror": "^5.65.21",
     "eslint": "^10.12.0",
     "fast-check": "^4.10.2",
-    "gh-pages": "^6.3.0",
     "mitata": "^1.0.34",
     "neostandard": "^0.14.1",
     "rollup": "^4.64.7",

@@ -27,3 +27,6 @@ jobs:
 
     - name: Test
       run: npm test
+
+    - name: Build docs and demo
+      run: npm run demo
