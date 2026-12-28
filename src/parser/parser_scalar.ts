@@ -168,8 +168,10 @@ function getDoubleQuotedValue (input: string, start: number, end: number) {
       const escaped = input.charCodeAt(position)
 
       if (escaped === 0x0A/* LF */ || escaped === 0x0D/* CR */) {
-        // Escaped line break: a line continuation that joins with nothing.
-        position = skipFoldedBreaks(input, position, end).position
+        // Only the first line break is escaped. Preserve subsequent empty lines.
+        const fold = skipFoldedBreaks(input, position, end)
+        result += '\n'.repeat(fold.breaks - 1)
+        position = fold.position
       } else if (escaped < 256 && simpleEscapeCheck[escaped]) {
         result += simpleEscapeMap[escaped]
         position++

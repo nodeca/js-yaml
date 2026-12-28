@@ -56,6 +56,12 @@ last: document
     assert.equal(load('"joined\\\r\nwith continuation"'), 'joinedwith continuation')
   })
 
+  it('preserves empty lines after an escaped line break in double quoted scalars', () => {
+    assert.equal(load('"a\\\n\n  b"'), 'a\nb')
+    assert.equal(load('"a\\\n\n\n  b"'), 'a\n\nb')
+    assert.equal(load('"a\\\r\n\r\n  b"'), 'a\nb')
+  })
+
   it('reads 8-digit unicode escapes in double quoted scalars', () => {
     assert.equal(load(String.raw`"\U0001F600"`), '\u{1F600}')
   })
