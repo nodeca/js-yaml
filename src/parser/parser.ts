@@ -1461,12 +1461,16 @@ function readDocument (state: ParserState) {
  * @category Events
  */
 function parseEvents (input: string, options: ParserOptions): Event[] {
-  const length = input.length
+  const nullpos = input.indexOf('\0')
+  if (nullpos !== -1) YAMLException.throwAt(input, nullpos, 'null byte is not allowed in input', options?.filename)
+
   const state: ParserState = {
     ...DEFAULT_PARSER_OPTIONS,
     ...options,
-    input: `${input}\0`,
-    length,
+    // V8 keeps a ConsString wrapper after flattening. join() avoids that
+    // extra indirection on each charCodeAt() call.
+    input: [input, '\0'].join(''),
+    length: input.length,
     position: 0,
     line: 0,
     lineStart: 0,
@@ -1477,9 +1481,6 @@ function parseEvents (input: string, options: ParserOptions): Event[] {
     tagHandlers: Object.create(null),
     events: []
   }
-
-  const nullpos = input.indexOf('\0')
-  if (nullpos !== -1) YAMLException.throwAt(input, nullpos, 'null byte is not allowed in input', state.filename)
 
   while (state.position < state.length) {
     skipByteOrderMark(state)
