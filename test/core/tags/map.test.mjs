@@ -96,6 +96,27 @@ z: 3
       assert.deepStrictEqual([...result], [...source])
     })
 
+    it('round-trips an anchored flow sequence as the first key', () => {
+      const key = [1, 2]
+      const text = dump(new Map([[key, key]]), { schema, flowLevel: 1 })
+      const [[loadedKey, value]] = load(text, { schema })
+
+      assert.deepStrictEqual(loadedKey, key)
+      assert.strictEqual(value, loadedKey)
+    })
+
+    it('keeps the anchor and tag on the first key of a nested mapping', () => {
+      const result = load('a:\n  &k !!map {x: 1}: *k\n', { schema })
+      const [[key, value]] = result.get('a')
+
+      assert.deepStrictEqual(key, new Map([['x', 1]]))
+      assert.strictEqual(value, key)
+    })
+
+    it('rejects a block mapping starting on the same line as its parent key', () => {
+      assert.throws(() => load('a: &k [1]: x\n', { schema }), /bad indentation/)
+    })
+
     it('dumps a plain object through the same path', () => {
       const result = load(dump({ a: 1, b: 2 }, { schema }), { schema })
 

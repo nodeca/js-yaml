@@ -1180,8 +1180,7 @@ function parseNode (
   parentIndent: number,
   nodeContext: NodeContext,
   allowToSeek: boolean,
-  allowCompact: boolean,
-  allowPropertyMapping = true
+  allowCompact: boolean
 ): boolean {
   if (state.depth >= state.maxDepth) {
     throwError(state, `nesting exceeded maxDepth (${state.maxDepth})`)
@@ -1218,9 +1217,8 @@ function parseNode (
       if (ch !== 0x21/* ! */ && ch !== 0x26/* & */) break
       if (atNewLine && indentStatus !== 1) break
 
-      if (atNewLine &&
-          allowBlockStyles &&
-          (props.tagStart !== NO_RANGE || props.anchorStart !== NO_RANGE)) {
+      // Properties on a previous line may belong to the mapping itself.
+      if (propertyStart !== null && propertyStart.line !== state.line && allowBlockStyles) {
         const fallbackState = snapshotState(state)
         const flowIndent = parentIndent + 1
         const mappingIndent = state.position - state.lineStart
@@ -1276,37 +1274,31 @@ function parseNode (
     const blockIndent = state.position - state.lineStart
 
     if (indentStatus === 1) {
-      if ((allowBlockCollections &&
-          (readBlockSequence(state, blockIndent, props) ||
-           readBlockMapping(state, blockIndent, flowIndent, props))) ||
-          readFlowCollection(state, flowIndent, props)) {
-        hasContent = true
-      } else {
-        const ch = state.input.charCodeAt(state.position)
+      const ch = state.input.charCodeAt(state.position)
 
-        if (propertyStart !== null && allowPropertyMapping && allowBlockStyles && !allowBlockCollections &&
-            ch !== 0x7C/* | */ && ch !== 0x3E/* > */) {
-          const fallbackState = snapshotState(state)
-          const propertyIndent = propertyStart.position - propertyStart.lineStart
+      // Properties on the same line may belong to the first key: &k [a, b]: x
+      if (propertyStart !== null && propertyStart.line === state.line &&
+          allowBlockStyles && (atNewLine || allowCompact) &&
+          ch !== 0x7C/* | */ && ch !== 0x3E/* > */) {
+        const fallbackState = snapshotState(state)
+        const propertyIndent = propertyStart.position - propertyStart.lineStart
 
-          restoreState(state, propertyStart)
+        restoreState(state, propertyStart)
+        hasContent = readBlockMapping(state, propertyIndent, flowIndent, emptyProperties())
+        if (!hasContent) restoreState(state, fallbackState)
+      }
 
-          if (readBlockMapping(state, propertyIndent, flowIndent, emptyProperties()) &&
-              state.events[fallbackState.eventsLength]?.type === EVENT_ID.MAPPING) {
-            hasContent = true
-          } else {
-            restoreState(state, fallbackState)
-          }
-        }
-
-        if (!hasContent &&
-            ((allowBlockScalars && readBlockScalar(state, flowIndent, props)) ||
-             readSingleQuotedScalar(state, flowIndent, props) ||
-             readDoubleQuotedScalar(state, flowIndent, props) ||
-             readAlias(state, props) ||
-             readPlainScalar(state, flowIndent, nodeContext, props))) {
-          hasContent = true
-        }
+      if (!hasContent) {
+        hasContent =
+          (allowBlockCollections &&
+            (readBlockSequence(state, blockIndent, props) ||
+             readBlockMapping(state, blockIndent, flowIndent, props))) ||
+          readFlowCollection(state, flowIndent, props) ||
+          (allowBlockScalars && readBlockScalar(state, flowIndent, props)) ||
+          readSingleQuotedScalar(state, flowIndent, props) ||
+          readDoubleQuotedScalar(state, flowIndent, props) ||
+          readAlias(state, props) ||
+          readPlainScalar(state, flowIndent, nodeContext, props)
       }
     } else if (indentStatus === 0) {
       hasContent = allowBlockCollections && readBlockSequence(state, blockIndent, props)
@@ -1426,7 +1418,7 @@ function readDocument (state: ParserState) {
   }
 
   addDocumentEvent(state, explicitStart, false)
-  if (!parseNode(state, state.lineIndent - 1, CONTEXT_BLOCK_OUT, false, allowCompact, allowCompact)) {
+  if (!parseNode(state, state.lineIndent - 1, CONTEXT_BLOCK_OUT, false, allowCompact)) {
     addEmptyScalarEvent(state)
   }
   skipSeparationSpace(state, true)
