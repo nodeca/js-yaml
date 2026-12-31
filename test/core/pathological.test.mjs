@@ -1,5 +1,6 @@
+import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { load, YAMLException, YAML11_SCHEMA } from 'js-yaml'
+import { load, CORE_SCHEMA, legacyMapTag, YAMLException, YAML11_SCHEMA } from 'js-yaml'
 
 function assertYamlException (fn, pattern) {
   try {
@@ -46,6 +47,22 @@ describe('Pathological tests', () => {
       assertYamlException(() => {
         load('[ '.repeat(40) + '1' + ' ]: 0'.repeat(40))
       }, /object-based map does not support complex keys/)
+    })
+  })
+
+  describe('Sparse numeric keys', () => {
+    it('loads plain and legacy mappings without quadratic storage conversions', () => {
+      // Jump ahead, then fill backwards. On V8 each group used to switch
+      // the entire mapping to dictionary storage and back to an array.
+      const lines = []
+      for (let group = 1; group <= 800; group++) {
+        for (let i = 0; i < 128; i++) lines.push(`${group * 1100 - i}: a`)
+      }
+
+      const input = lines.join('\n')
+      const schema = CORE_SCHEMA.withTags(legacyMapTag)
+      assert.equal(Object.keys(load(input)).length, lines.length)
+      assert.equal(Object.keys(load(input, { schema })).length, lines.length)
     })
   })
 

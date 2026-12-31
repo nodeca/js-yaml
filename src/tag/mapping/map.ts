@@ -1,6 +1,8 @@
 import { defineMappingTag } from '../../tag.ts'
 import { isPlainObject } from '../../common/object.ts'
 
+const indexedMappings = new WeakSet<object>()
+
 /**
  * This is the default mapping implementation. It uses `{}` objects and has only
  * partial functionality due to language limitations. This choice was made
@@ -44,6 +46,16 @@ const mapTag = defineMappingTag('tag:yaml.org,2002:map', {
         value, enumerable: true, configurable: true, writable: true
       })
     } else {
+      // Sparse numeric keys can cause quadratic time in V8 due to repeated
+      // switches between array and dictionary storage. A custom property
+      // descriptor forces dictionary mode even after the property is deleted.
+      // Do this lazily to avoid extra memory usage for ordinary mappings.
+      if (/^(?:0|[1-9][0-9]{0,9})$/.test(normalizedKey) &&
+          Number(normalizedKey) < 0xFFFFFFFF && !indexedMappings.has(container)) {
+        Object.defineProperty(container, normalizedKey, { configurable: true })
+        delete container[normalizedKey]
+        indexedMappings.add(container)
+      }
       container[normalizedKey] = value
     }
     return ''

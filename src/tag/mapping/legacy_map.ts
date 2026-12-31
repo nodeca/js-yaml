@@ -55,7 +55,15 @@ function normalizeKey (key: unknown): string | null {
  * @category Tags
  */
 const legacyMapTag = defineMappingTag('tag:yaml.org,2002:map', {
-  create: (): Record<string, unknown> => ({}),
+  create: () => {
+    // Force V8 dictionary mode to prevent quadratic time on sparse numeric
+    // keys (see mapTag). Do this upfront because the ES5 backport cannot
+    // rely on WeakSet.
+    const container: Record<string, unknown> = {}
+    Object.defineProperty(container, 0, { configurable: true })
+    delete container[0]
+    return container
+  },
   identify: isPlainObject,
   // Dump side: wrap the plain object into the canonical `Map` form the writer
   // walks. Shallow — keys/values stay references to the originals.
