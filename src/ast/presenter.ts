@@ -212,20 +212,20 @@ function writeBlockSequence (state: PresenterState, level: number, node: Sequenc
 
   for (let index = 0, length = node.items.length; index < length; index += 1) {
     const item = writeNode(state, level + 1, node.items[index], node,
-      { block: true, compact: state.seqInlineFirst, isblockseq: true }).text
+      { block: true, compact: state.seqInlineFirst, isblockseq: true })
 
     if (!compact || result !== '') {
       result += generateNextLine(state, level)
     }
 
     // No trailing space when the value renders empty (e.g. null → '').
-    if (item === '' || CHAR_LINE_FEED === item.charCodeAt(0)) {
+    if (item.text === '' || item.startsWithNewline) {
       result += '-'
     } else {
       result += '- '
     }
 
-    result += item
+    result += item.text
   }
 
   return result
@@ -299,11 +299,11 @@ function writeBlockMapping (state: PresenterState, level: number, node: MappingN
     // YAML limits an implicit key to 1024 Unicode code points. `length` counts
     // UTF-16 code units, never fewer than code points, so it is a cheap safe
     // precheck. The `u` regexp then counts each [\s\S] match as one code point.
-    const keyIsTooLong = keyText.length > 1024 && /^[\s\S]{1025}/u.test(keyText)
-    const explicitPair = keyIsBlock || keyHasLineBreak || keyIsTooLong
+    const explicitPair = keyIsBlock || keyHasLineBreak ||
+      (keyText.length > 1024 && /^[\s\S]{1025}/u.test(keyText))
 
     if (explicitPair) {
-      if (keyText && CHAR_LINE_FEED === keyText.charCodeAt(0)) {
+      if (keyRender.startsWithNewline) {
         pairBuffer += '?'
       } else {
         pairBuffer += '? '
@@ -316,8 +316,8 @@ function writeBlockMapping (state: PresenterState, level: number, node: MappingN
       pairBuffer += generateNextLine(state, level)
     }
 
-    const valueText = writeNode(state, level + 1, value, node,
-      { block: true, compact: explicitPair, isblockseq: explicitPair && !cannotBeCompact(state, value, level + 1) }).text
+    const valueRender = writeNode(state, level + 1, value, node,
+      { block: true, compact: explicitPair, isblockseq: explicitPair && !cannotBeCompact(state, value, level + 1) })
 
     // Keep a space before the colon when the key text ends in a leading
     // property rather than scalar content, so the colon can't be read as part
@@ -329,13 +329,13 @@ function writeBlockMapping (state: PresenterState, level: number, node: MappingN
     const keyColonSep = !explicitPair && (key.kind === 'alias' || keyIsBareProps) ? ' ' : ''
 
     // No trailing space when the value renders empty (e.g. null → '').
-    if (valueText === '' || CHAR_LINE_FEED === valueText.charCodeAt(0)) {
+    if (valueRender.text === '' || valueRender.startsWithNewline) {
       pairBuffer += `${keyColonSep}:`
     } else {
       pairBuffer += `${keyColonSep}: `
     }
 
-    pairBuffer += valueText
+    pairBuffer += valueRender.text
 
     result += pairBuffer
   }
@@ -357,6 +357,7 @@ interface NodeContext {
 interface NodeRender {
   text: string
   noBody: boolean
+  startsWithNewline: boolean
 }
 
 // A node can't sit compact on its parent's indicator (`-`/`?`/`:`) line when it
@@ -373,7 +374,7 @@ function writeNode (state: PresenterState, level: number, node: Node,
   parent: Readonly<Node> | null, ctx: NodeContext): NodeRender {
   if (node.kind === 'alias') {
     state.openEnded = false
-    return { text: `*${node.anchor}`, noBody: false }
+    return { text: `*${node.anchor}`, noBody: false, startsWithNewline: false }
   }
 
   const { block = false, iskey = false, isblockseq = false } = ctx
@@ -440,6 +441,13 @@ function writeNode (state: PresenterState, level: number, node: Node,
   const noBody = body === ''
   let text = body
 
+  // Reading the first character of a collection can make V8 flatten the
+  // entire subtree at every level. Only non-compact block collections
+  // start with a newline.
+  let startsWithNewline = node.kind === 'scalar'
+    ? body.charCodeAt(0) === CHAR_LINE_FEED
+    : useBlockCollection && !compact
+
   if (shouldPrintTag || hasAnchor) {
     const props: string[] = []
     const tag = shouldPrintTag ? nodeTagShort(node) : null
@@ -455,11 +463,12 @@ function writeNode (state: PresenterState, level: number, node: Node,
 
     // No separator when the body is empty (e.g. `&anchor` on a null node) or
     // already starts on its own line.
-    const sep = body === '' || body.charCodeAt(0) === CHAR_LINE_FEED ? '' : ' '
+    const sep = noBody || startsWithNewline ? '' : ' '
     text = `${props.join(' ')}${sep}${body}`
+    startsWithNewline = false
   }
 
-  return { text, noBody }
+  return { text, noBody, startsWithNewline }
 }
 
 // A bare (untagged, unanchored) non-empty block collection: writeNode renders it

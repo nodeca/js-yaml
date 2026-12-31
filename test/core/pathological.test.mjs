@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { load, CORE_SCHEMA, legacyMapTag, YAMLException, YAML11_SCHEMA } from 'js-yaml'
+import { dump, load, CORE_SCHEMA, legacyMapTag, YAMLException, YAML11_SCHEMA } from 'js-yaml'
 
 function assertYamlException (fn, pattern) {
   try {
@@ -42,6 +42,19 @@ describe('Pathological tests', () => {
       const start = performance.now()
       assertYamlException(() => { load('{a: '.repeat(100000)) },
         /nesting exceeded maxDepth/)
+      assert.ok(performance.now() - start < 5000)
+    })
+
+    it('dumps nested data without repeatedly flattening the output string', () => {
+      const start = performance.now()
+
+      // Reading the first character after concatenation forced V8
+      // to flatten the entire output string at every nesting level.
+      const sequences = [Array(10000).fill(0)]
+      for (let i = 0; i < 500; i++) sequences.push([sequences[i]])
+
+      const output = dump(sequences.reverse())
+      assert.equal(output.match(/^- \*/gm)?.length, 500)
       assert.ok(performance.now() - start < 5000)
     })
   })
