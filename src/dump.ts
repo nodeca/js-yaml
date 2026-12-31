@@ -164,8 +164,12 @@ function sortMappingKeys (documents: Document[], compareFn: (a: any, b: any) => 
 /**
  * Serializes JS object as a YAML document. By default it can dump every
  * supported YAML type, so it throws an exception if you try to dump regexps or
- * functions. However, you can disable exceptions by setting the
- * {@link DumpOptions.skipInvalid} option to `true`.
+ * functions. Set the {@link DumpOptions.skipInvalid} option to `true` to skip
+ * such values instead.
+ *
+ * > [!NOTE]
+ * > When dumping untrusted data, all exceptions MUST be caught, not just
+ * > {@link YAMLException}. See the [security considerations](../docs/safety.md).
  *
  * @category Main
  */

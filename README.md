@@ -24,21 +24,17 @@ npm install js-yaml
 ##### Usage
 
 ```js
-import { load } from 'js-yaml'
+import { load, dump } from 'js-yaml'
 
 try {
   const document = load('greeting: hello')
   console.log(document.greeting)
+
+  const source = dump(document)
+  console.log(source)
 } catch (e) {
   console.error(e)
 }
-```
-
-```js
-import { dump } from 'js-yaml'
-
-const source = dump({ greeting: 'hello' })
-console.log(source)
 ```
 
 [More usage examples](docs/usage.md).

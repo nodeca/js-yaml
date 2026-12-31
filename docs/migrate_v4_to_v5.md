@@ -31,19 +31,19 @@ swap the import and you're done.
 const yaml = require('js-yaml')
 try {
   yaml.load(source)
+  yaml.dump(data)
 } catch (e) {
   console.error(e)
 }
-yaml.dump(data)
 
 // v5
 import { load, dump } from 'js-yaml'
 try {
   load(source)
+  dump(data)
 } catch (e) {
   console.error(e)
 }
-dump(data)
 ```
 
 CommonJS keeps working through destructuring:
@@ -60,10 +60,10 @@ import * as yaml from 'js-yaml'
 
 try {
   yaml.load(source)
+  yaml.dump(data)
 } catch (e) {
   console.error(e)
 }
-yaml.dump(data)
 ```
 
 js-yaml v5 does not provide an ESM default export by design. Prefer named

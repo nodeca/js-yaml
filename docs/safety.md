@@ -17,6 +17,11 @@ Limit the input size to the smallest acceptable value.
 `load()` throws on malformed input. Always wrap it in `try/catch` and treat any
 error as a rejected document.
 
+Always wrap `dump()` in `try/catch` when serializing untrusted data, even if
+`load()` succeeded. Aliases can create object graphs deeper than `maxDepth`,
+causing a stack overflow during serialization. Catch all exceptions, including
+those outside the `YAMLException` hierarchy.
+
 ### 3. Traverse with a node limit before materializing
 
 Aliases let a tiny document expand into a huge object graph (the "billion
