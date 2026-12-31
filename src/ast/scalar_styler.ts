@@ -1,3 +1,4 @@
+import { YAMLException } from '../common/exception.ts'
 import { SCALAR_STYLE, type ScalarStyle } from '../parser/events.ts'
 import { type Node, type ScalarNode } from './nodes.ts'
 import { type PresenterOptions } from './presenter.ts'
@@ -232,11 +233,11 @@ function renderScalar (layout: ScalarLayout): string {
 }
 
 function renderPlain (layout: ScalarLayout): string {
-  return encodeFlowBreaks(layout.node.value, layout.shiftOfContent)
+  return encodeFlowBreaks(layout)
 }
 
 function renderSingleQuoted (layout: ScalarLayout): string {
-  const value = encodeFlowBreaks(layout.node.value, layout.shiftOfContent)
+  const value = encodeFlowBreaks(layout)
   return `'${value.replace(/'/g, "''")}'`
 }
 
@@ -244,7 +245,7 @@ function renderLiteralBlock (layout: ScalarLayout): string {
   const value = layout.node.value
 
   return '|' + blockHeader(value, layout.shiftOfParent, layout.shiftOfContent) +
-    dropEndingNewline(indentString(value, layout.shiftOfContent))
+    dropEndingNewline(indentString(value, layout))
 }
 
 function renderFoldedBlock (layout: ScalarLayout): string {
@@ -260,24 +261,31 @@ function renderFoldedBlock (layout: ScalarLayout): string {
   }
 
   return '>' + blockHeader(value, layout.shiftOfParent, layout.shiftOfContent) +
-    dropEndingNewline(indentString(
-      foldBlockScalar(value, availableWidth),
-      layout.shiftOfContent
-    ))
+    dropEndingNewline(indentString(foldBlockScalar(value, availableWidth), layout))
 }
 
 function renderDoubleQuoted (layout: ScalarLayout): string {
   return `"${escapeString(layout.node.value)}"`
 }
 
+// Indentation alone can push a single scalar past the limit. Check as we
+// build it, then let the presenter count the finished scalar once.
+function checkOutputLength (length: number, maxOutputLength: number): void {
+  if (length > maxOutputLength) {
+    throw new YAMLException(`output exceeded maxOutputLength (${maxOutputLength})`)
+  }
+}
+
 // Flow scalars fold line breaks: a run of k source line breaks reparses to k-1
 // literal LF characters. Encode each run of p literal LF characters as p+1
 // breaks and indent the following content line.
-function encodeFlowBreaks (string: string, shiftOfContent: number): string {
+function encodeFlowBreaks (layout: ScalarLayout): string {
+  const string = layout.node.value
   let nextLF = string.indexOf('\n')
   if (nextLF === -1) return string
 
-  const pad = ' '.repeat(shiftOfContent)
+  const { maxOutputLength } = layout.presenterOptions
+  const pad = ' '.repeat(layout.shiftOfContent)
   let result = string.slice(0, nextLF)
 
   const lineRe = /(\n+)([^\n]*)/g
@@ -288,14 +296,16 @@ function encodeFlowBreaks (string: string, shiftOfContent: number): string {
     const breaks = match[1].length
     const line = match[2]
     result += '\n'.repeat(breaks + 1) + pad + line
+    checkOutputLength(result.length, maxOutputLength)
   }
 
   return result
 }
 
 // Indents every line in a string. Empty lines (\n only) are not indented.
-function indentString (string: string, spaces: number): string {
-  const indent = ' '.repeat(spaces)
+function indentString (string: string, layout: ScalarLayout): string {
+  const { maxOutputLength } = layout.presenterOptions
+  const indent = ' '.repeat(layout.shiftOfContent)
   let position = 0
   let result = ''
   const length = string.length
@@ -315,6 +325,7 @@ function indentString (string: string, spaces: number): string {
     if (line.length && line !== '\n') result += indent
 
     result += line
+    checkOutputLength(result.length, maxOutputLength)
   }
 
   return result
@@ -453,6 +464,7 @@ function escapeString (string: string): string {
 }
 
 export {
+  checkOutputLength,
   detectAllowedStyles,
   renderScalar,
   type ScalarLayout,

@@ -23,6 +23,14 @@ function presentParsed (input) {
 }
 
 describe('ast presenter', () => {
+  it('limits nesting of collections', () => {
+    const documents = jsToAst([{ a: [] }], CORE_SCHEMA)
+
+    assert.equal(present(documents, { schema: CORE_SCHEMA, maxDepth: 3 }), '- a: []\n')
+    assert.throws(() => present(documents, { schema: CORE_SCHEMA, maxDepth: 2 }),
+      { name: 'YAMLException', message: /nesting exceeded maxDepth \(2\)/ })
+  })
+
   it('keeps a long flow key in implicit form', () => {
     const key = `${'a'.repeat(1024)}\nb`
     const documents = jsToAst({ [key]: 'value' }, CORE_SCHEMA)

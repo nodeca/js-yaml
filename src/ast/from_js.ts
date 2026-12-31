@@ -25,6 +25,14 @@ interface FromJsOptions {
    * and sequence items are skipped; `undefined` sequence items become `null`.
    */
   skipInvalid?: boolean
+
+  /**
+   * Maximum nesting depth for collections. Prevents call stack overflow, so
+   * increase it only if your data is really nested deeper.
+   *
+   * @defaultValue `100`
+   */
+  maxDepth?: number
 }
 
 // A match candidate. `implicitTag` means the tag is not printed (implicit
@@ -41,6 +49,8 @@ interface FromJsState {
   representTypes: RepresentType[]
   noRefs: boolean
   skipInvalid: boolean
+  maxDepth: number
+  currentDepth: number
 
   // Already-built collection values → their node, for anchor/alias dedup.
   refs: Map<unknown, Node>
@@ -121,6 +131,11 @@ function build (state: FromJsState, object: unknown): Node | typeof INVALID {
     return node
   }
 
+  if (state.currentDepth >= state.maxDepth) {
+    throw new YAMLException(`nesting exceeded maxDepth (${state.maxDepth})`)
+  }
+  state.currentDepth += 1
+
   if (tag.nodeKind === 'sequence') {
     const container = tag.represent(object)
     const node: SequenceNode = {
@@ -139,6 +154,7 @@ function build (state: FromJsState, object: unknown): Node | typeof INVALID {
       if (item === INVALID) continue
       node.items.push(item)
     }
+    state.currentDepth -= 1
     return node
   }
 
@@ -160,6 +176,7 @@ function build (state: FromJsState, object: unknown): Node | typeof INVALID {
     if (value === INVALID) continue // invalid value skips the pair
     node.items.push({ key, value })
   }
+  state.currentDepth -= 1
   return node
 }
 
@@ -175,6 +192,8 @@ function jsToAst (input: unknown, schema: Schema, options: FromJsOptions = {}): 
     representTypes: buildRepresentTypes(schema),
     noRefs: options.noRefs ?? false,
     skipInvalid: options.skipInvalid ?? false,
+    maxDepth: options.maxDepth ?? 100,
+    currentDepth: 0,
     refs: new Map(),
     refCounter: 0
   }

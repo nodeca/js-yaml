@@ -13,6 +13,7 @@ import {
   type MappingNode
 } from './nodes.ts'
 import {
+  checkOutputLength,
   detectAllowedStyles,
   renderScalar,
   type ScalarLayout,
@@ -118,6 +119,27 @@ interface PresenterOptions {
    * @defaultValue `false`
    */
   tagBeforeAnchor?: boolean
+
+  /**
+   * Maximum nesting depth for collections. Prevents call stack overflow, so
+   * increase it only if your data is really nested deeper.
+   *
+   * @defaultValue `100`
+   */
+  maxDepth?: number
+
+  /**
+   * Maximum output length, in characters. Set it as low as your task allows, to
+   * reduce peak memory and CPU usage, and keep untrusted data from crashing the
+   * process.
+   *
+   * The default is kept high until the next major version, to avoid breaking
+   * existing code. If possible, lowering it to `1_000_000` or even `100_000` is
+   * strongly recommended.
+   *
+   * @defaultValue `20_000_000`
+   */
+  maxOutputLength?: number
 }
 
 const DEFAULT_PRESENTER_OPTIONS: Required<Omit<PresenterOptions, 'schema'>> = {
@@ -133,12 +155,16 @@ const DEFAULT_PRESENTER_OPTIONS: Required<Omit<PresenterOptions, 'schema'>> = {
   forceQuotes: false,
   scalarStyleRules: Object.keys(DEFAULT_SCALAR_STYLE_RULES)
     .map(name => Reflect.get(DEFAULT_SCALAR_STYLE_RULES, name)),
-  tagBeforeAnchor: false
+  tagBeforeAnchor: false,
+  maxDepth: 100,
+  maxOutputLength: 20_000_000
 }
 
 interface PresenterState extends Required<PresenterOptions> {
   defaultScalarTagName: string
   openEnded: boolean
+  currentDepth: number
+  outputLength: number
 }
 
 function nodeTagShort (node: ScalarNode | SequenceNode | MappingNode) {
@@ -158,12 +184,21 @@ function createPresenterState (options: PresenterOptions): PresenterState {
   return {
     ...opts,
     defaultScalarTagName: opts.schema.defaultScalarTag.tagName,
-    openEnded: false
+    openEnded: false,
+    currentDepth: 0,
+    outputLength: 0
   }
 }
 
+function addOutputLength (state: PresenterState, length: number) {
+  state.outputLength += length
+  checkOutputLength(state.outputLength, state.maxOutputLength)
+}
+
 function generateNextLine (state: PresenterState, level: number) {
-  return `\n${' '.repeat(state.indent * level)}`
+  const indent = state.indent * level
+  addOutputLength(state, indent + 1)
+  return `\n${' '.repeat(indent)}`
 }
 
 function scalarLayout (state: PresenterState, node: ScalarNode, parent: Readonly<Node> | null, level: number,
@@ -392,6 +427,13 @@ function writeNode (state: PresenterState, level: number, node: Node,
     (node.kind === 'mapping' || node.kind === 'sequence') &&
     node.style === COLLECTION_STYLE.BLOCK && node.items.length !== 0
 
+  if (node.kind !== 'scalar') {
+    if (state.currentDepth >= state.maxDepth) {
+      throw new YAMLException(`nesting exceeded maxDepth (${state.maxDepth})`)
+    }
+    state.currentDepth += 1
+  }
+
   if (node.kind === 'mapping') {
     if (useBlockCollection) {
       body = writeBlockMapping(state, level, node, compact)
@@ -415,6 +457,7 @@ function writeNode (state: PresenterState, level: number, node: Node,
     for (const rule of state.scalarStyleRules) rule(layout)
 
     body = renderScalar(layout)
+    addOutputLength(state, body.length)
     state.openEnded =
       (layout.style === SCALAR_STYLE.LITERAL_BLOCK || layout.style === SCALAR_STYLE.FOLDED_BLOCK) &&
       (node.value === '\n' || node.value.endsWith('\n\n'))
@@ -425,6 +468,8 @@ function writeNode (state: PresenterState, level: number, node: Node,
       (body === '' && layout.flowOnly && parent?.kind === 'sequence' && !hasAnchor) ||
       (layout.style !== SCALAR_STYLE.PLAIN && node.tag !== state.defaultScalarTagName)
   }
+
+  if (node.kind !== 'scalar') state.currentDepth -= 1
 
   // A flow collection ends with its closing indicator, not with its last child.
   if ((node.kind === 'mapping' || node.kind === 'sequence') && !useBlockCollection) {
@@ -535,6 +580,11 @@ function present (documents: Document[], options: PresenterOptions): string {
     if (previousEnded) {
       result += '...\n'
     }
+
+    // While rendering, only scalars and indents are counted, to stop early.
+    // Replace that estimate with the exact length.
+    state.outputLength = result.length
+    checkOutputLength(state.outputLength, state.maxOutputLength)
   }
 
   return result

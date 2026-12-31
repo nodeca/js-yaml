@@ -180,6 +180,32 @@ describe('dump options', () => {
     }
   })
 
+  it('maxDepth — limits nesting when building the AST', () => {
+    assert.equal(dump([{ a: [] }], { maxDepth: 3 }), '- a: []\n')
+    assert.throws(() => dump([{ a: [] }], { maxDepth: 2, transform: () => assert.fail() }),
+      { name: 'YAMLException', message: /nesting exceeded maxDepth \(2\)/ })
+  })
+
+  it('maxDepth — applies after sortKeys moves anchored nodes deeper', () => {
+    const shared = ['x']
+    const data = { b: shared, a: [shared] }
+
+    assert.equal(dump(data, { maxDepth: 2 }), 'b: &ref_0\n  - x\na:\n  - *ref_0\n')
+    assert.throws(() => dump(data, { maxDepth: 2, sortKeys: true, transform: () => assert.fail() }),
+      { name: 'YAMLException', message: /nesting exceeded maxDepth \(2\)/ })
+  })
+
+  it('maxOutputLength — limits the output length', () => {
+    assert.equal(dump(['a', 'b'], { maxOutputLength: 8 }), '- a\n- b\n')
+    assert.throws(() => dump(['a', 'b'], { maxOutputLength: 7 }),
+      { name: 'YAMLException', message: /output exceeded maxOutputLength \(7\)/ })
+  })
+
+  it('maxOutputLength — counts multiline scalars only once', () => {
+    assert.equal(dump('a\nb', { maxOutputLength: 11 }), '|-\n  a\n  b\n')
+    assert.equal(dump('a\nb', { maxOutputLength: 7, scalarStyleRules: [] }), 'a\n\n  b\n')
+  })
+
   it('tagBeforeAnchor — emits the tag before the anchor', () => {
     function Tagged () {}
     const schema = CORE_SCHEMA.withTags(defineMappingTag('!t', {

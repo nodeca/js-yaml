@@ -1,3 +1,4 @@
+import { YAMLException } from './common/exception.ts'
 import { DUMP_SCHEMA, type Schema } from './schema.ts'
 import { COLLECTION_STYLE } from './parser/events.ts'
 import { jsToAst } from './ast/from_js.ts'
@@ -119,7 +120,7 @@ function defaultCompareFn (a: any, b: any) {
 
 // Sort mappings and keep anchor definitions at their first occurrence in the
 // resulting tree. jsToAst generates unique anchor names within each document.
-function sortMappingKeys (documents: Document[], compareFn: (a: any, b: any) => number) {
+function sortMappingKeys (documents: Document[], compareFn: (a: any, b: any) => number, maxDepth: number) {
   for (const doc of documents) {
     const anchors = new Map<string, Node>()
 
@@ -135,7 +136,8 @@ function sortMappingKeys (documents: Document[], compareFn: (a: any, b: any) => 
 
     if (anchors.size === 0) continue
 
-    function placeAnchors (node: Node): Node {
+    // Moving an anchored node to an earlier alias can make the tree deeper.
+    function placeAnchors (node: Node, currentDepth: number): Node {
       if (node.anchor !== undefined) {
         const target = anchors.get(node.anchor)
         if (!target) return { kind: 'alias', anchor: node.anchor }
@@ -145,19 +147,27 @@ function sortMappingKeys (documents: Document[], compareFn: (a: any, b: any) => 
         node = target
       }
 
+      if (node.kind !== 'sequence' && node.kind !== 'mapping') return node
+
+      if (currentDepth >= maxDepth) {
+        throw new YAMLException(`nesting exceeded maxDepth (${maxDepth})`)
+      }
+
       if (node.kind === 'sequence') {
-        for (let i = 0; i < node.items.length; i++) node.items[i] = placeAnchors(node.items[i])
-      } else if (node.kind === 'mapping') {
+        for (let i = 0; i < node.items.length; i++) {
+          node.items[i] = placeAnchors(node.items[i], currentDepth + 1)
+        }
+      } else {
         for (const item of node.items) {
-          item.key = placeAnchors(item.key)
-          item.value = placeAnchors(item.value)
+          item.key = placeAnchors(item.key, currentDepth + 1)
+          item.value = placeAnchors(item.value, currentDepth + 1)
         }
       }
 
       return node
     }
 
-    if (doc.contents) doc.contents = placeAnchors(doc.contents)
+    if (doc.contents) doc.contents = placeAnchors(doc.contents, 0)
   }
 }
 
@@ -178,12 +188,13 @@ function dump (input: any, options: DumpOptions = {}) {
 
   const documents = jsToAst(input, opts.schema, {
     noRefs: opts.noRefs,
-    skipInvalid: opts.skipInvalid
+    skipInvalid: opts.skipInvalid,
+    maxDepth: opts.maxDepth
   })
 
   // Before flowLevel: sorting may move anchored nodes to another depth.
   if (opts.sortKeys) {
-    sortMappingKeys(documents, opts.sortKeys === true ? defaultCompareFn : opts.sortKeys)
+    sortMappingKeys(documents, opts.sortKeys === true ? defaultCompareFn : opts.sortKeys, opts.maxDepth)
   }
 
   // flowLevel: every node at this depth switches to flow; the presenter forces

@@ -53,9 +53,17 @@ describe('Pathological tests', () => {
       const sequences = [Array(10000).fill(0)]
       for (let i = 0; i < 500; i++) sequences.push([sequences[i]])
 
-      const output = dump(sequences.reverse())
+      const output = dump(sequences.reverse(), { maxDepth: Infinity })
       assert.equal(output.match(/^- \*/gm)?.length, 500)
       assert.ok(performance.now() - start < 5000)
+    })
+
+    it('throws YAMLException when aliased strings expand into huge output', () => {
+      const text = 'a\\n'.repeat(1700)
+      const aliases = Array(1500).fill('*s').join()
+      const data = load(`s: &s "${text}"\nl: ${'['.repeat(90)}${aliases}${']'.repeat(90)}`)
+
+      assertYamlException(() => { dump(data) }, /output exceeded maxOutputLength/)
     })
   })
 
