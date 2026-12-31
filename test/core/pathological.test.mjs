@@ -32,26 +32,34 @@ function createMergeChain (count) {
 describe('Pathological tests', () => {
   describe('Deep nesting', () => {
     it('throws YAMLException on deep array nesting (not stack overflow error)', () => {
+      const start = performance.now()
       assertYamlException(() => { load('['.repeat(100000)) },
         /nesting exceeded maxDepth/)
+      assert.ok(performance.now() - start < 5000)
     })
 
     it('throws YAMLException on deep object nesting (not stack overflow error)', () => {
+      const start = performance.now()
       assertYamlException(() => { load('{a: '.repeat(100000)) },
         /nesting exceeded maxDepth/)
+      assert.ok(performance.now() - start < 5000)
     })
   })
 
   describe('Flow collection pairs', () => {
     it('throws YAMLException on nested flow pairs without reparsing keys exponentially', () => {
+      const start = performance.now()
       assertYamlException(() => {
         load('[ '.repeat(40) + '1' + ' ]: 0'.repeat(40))
       }, /object-based map does not support complex keys/)
+      assert.ok(performance.now() - start < 5000)
     })
   })
 
   describe('Sparse numeric keys', () => {
     it('loads plain and legacy mappings without quadratic storage conversions', () => {
+      const start = performance.now()
+
       // Jump ahead, then fill backwards. On V8 each group used to switch
       // the entire mapping to dictionary storage and back to an array.
       const lines = []
@@ -63,14 +71,17 @@ describe('Pathological tests', () => {
       const schema = CORE_SCHEMA.withTags(legacyMapTag)
       assert.equal(Object.keys(load(input)).length, lines.length)
       assert.equal(Object.keys(load(input, { schema })).length, lines.length)
+      assert.ok(performance.now() - start < 5000)
     })
   })
 
   describe('Merge aliases', () => {
     it('throws YAMLException when merge chain exceeds maxTotalMergeKeys', () => {
+      const start = performance.now()
       assertYamlException(() => {
         load(createMergeChain(100000), { schema: YAML11_SCHEMA })
       }, /merge keys exceeded maxTotalMergeKeys/)
+      assert.ok(performance.now() - start < 5000)
     })
 
     // Not relevant after limiting the merge sequence length, but kept for history.
