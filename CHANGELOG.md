@@ -6,6 +6,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [5.7.0] - 2027-01-01
+
+### Added
+- Add `maxDepth` (100) and `maxOutputLength` (20,000,000) limits to `dump()`.
+
+### Changed
+- Refactor scalar styling for readability and performance.
+- Avoid repeated string flattening when dumping nested collections.
+
+### Fixed
+- Fix parsing of anchored or tagged flow collections as mapping keys, #823.
+- Prevent stack overflow when dumping long scalars, #824.
+- Fix dumping of mapping keys styled as block scalars.
+
+### Security
+- Fix potential DoS in `load()` and `loadAll()` on V8. Mappings with sparse
+  numeric keys could take quadratic time to load.
+- Mitigate DoS in `dump()` when YAML aliases cause excessive nesting or
+  output expansion.
+- Update safety notes.
+
+
 ## [5.6.2] - 2026-12-28
 
 ### Changed
@@ -837,6 +859,7 @@ architectural improvements before moving forward.
 - First public release
 
 
+[5.7.0]: https://github.com/nodeca/js-yaml/compare/5.6.2...5.7.0
 [5.6.2]: https://github.com/nodeca/js-yaml/compare/5.6.1...5.6.2
 [5.6.1]: https://github.com/nodeca/js-yaml/compare/5.6.0...5.6.1
 [5.6.0]: https://github.com/nodeca/js-yaml/compare/5.5.1...5.6.0
