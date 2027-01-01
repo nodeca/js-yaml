@@ -98,6 +98,19 @@ describe('Pathological tests', function () {
       assert.strictEqual(Object.keys(yaml.load(input)).length, lines.length)
       assert.ok(performance.now() - start < 5000)
     })
+
+    it('loads numeric anchors without quadratic storage conversions', function () {
+      // The anchored first key puts all anchors into a transaction too.
+      const items = []
+      for (let group = 1; group <= 400; group++) {
+        for (let i = 0; i < 128; i++) items.push(`&${group * 1100 - i} [a]`)
+      }
+
+      const input = `&x first: 1\nsecond: [${items.join()}]`
+      const start = performance.now()
+      assert.strictEqual(yaml.load(input).second.length, items.length)
+      assert.ok(performance.now() - start < 5000)
+    })
   })
 
   describe('Merge aliases', function () {
