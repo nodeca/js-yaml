@@ -18,6 +18,18 @@ test('loads sparse numeric mapping keys without quadratic storage conversions', 
   assert.strictEqual(Object.keys(yaml.load(lines.join('\n'))).length, lines.length);
 });
 
+test('loads sparse numeric anchors without quadratic storage conversions', function () {
+  var lines = [], group, i;
+
+  this.timeout(5000);
+
+  for (group = 1; group <= 300; group++) {
+    for (i = 0; i < 128; i++) lines.push('- &' + (group * 1100 - i) + ' a');
+  }
+
+  assert.strictEqual(yaml.load(lines.join('\n')).length, lines.length);
+});
+
 
 suite('Dump limits', function () {
   test('limits depth while looking for duplicate references before dumping', function () {
