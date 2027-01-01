@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## 3.16.1 - 2027-01-02
+### Security
+- Fix more cases of potential DoS in `load()`, `loadAll()`, `safeLoad()` and
+  `safeLoadAll()` on V8. Sparse numeric anchors and merged keys could also take
+  quadratic time to load.
+
+
 ## 3.16.0 - 2027-01-01
 ### Added
 - [backport] Add `maxDepth` (100) and `maxOutputLength` (20,000,000) limits to
