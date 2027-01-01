@@ -1179,14 +1179,21 @@ function charFromCodepoint(c) {
   );
 }
 
+// Sparse numeric keys can make V8 repeatedly switch between array and
+// dictionary storage, taking quadratic time. A non-enumerable index forces
+// dictionary storage even after the index is deleted.
+function forceDictionaryStorage(object) {
+  Object.defineProperty(object, 0, { configurable: true });
+  delete object[0];
+  return object;
+}
+
 function createMapping() {
-  // Sparse numeric keys can make V8 repeatedly switch between array and
-  // dictionary storage, taking quadratic time. A non-enumerable index forces
-  // dictionary storage even after the index is deleted.
-  var mapping = {};
-  Object.defineProperty(mapping, 0, { configurable: true });
-  delete mapping[0];
-  return mapping;
+  return forceDictionaryStorage({});
+}
+
+function createAnchorMap() {
+  return forceDictionaryStorage(Object.create(null));
 }
 
 // set a property of a literal object, while protecting against prototype pollution,
@@ -1378,7 +1385,8 @@ function mergeMappings(state, destination, source, overridableKeys) {
 
     if (!_hasOwnProperty.call(destination, key)) {
       setProperty(destination, key, source[key]);
-      overridableKeys[key] = true;
+      // A non-enumerable key forces dictionary storage, see forceDictionaryStorage().
+      Object.defineProperty(overridableKeys, key, { configurable: true });
     }
   }
 }
@@ -2582,7 +2590,7 @@ function readDocument(state) {
   state.version = null;
   state.checkLineBreaks = state.legacy;
   state.tagMap = {};
-  state.anchorMap = {};
+  state.anchorMap = createAnchorMap();
 
   while ((ch = state.input.charCodeAt(state.position)) !== 0) {
     skipSeparationSpace(state, true, -1);
