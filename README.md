@@ -136,6 +136,9 @@ options:
 - `sortKeys` _(default: `false`)_ - if `true`, sort keys when dumping YAML. If a
   function, use the function to sort the keys.
 - `lineWidth` _(default: `80`)_ - set max line width. Set `-1` for unlimited width.
+- `maxDepth` _(default: 100)_ - maximum nesting depth of mappings and sequences.
+- `maxOutputLength` _(default: 20000000)_ - maximum length of the YAML string,
+  including the final newline. `dump()` throws a `YAMLException` if either limit is exceeded.
 - `noRefs` _(default: `false`)_ - if `true`, don't convert duplicate objects into references
 - `noCompatMode` _(default: `false`)_ - if `true` don't try to be compatible with older
   yaml versions. Currently: don't quote "yes", "no" and so on, as required for YAML 1.1

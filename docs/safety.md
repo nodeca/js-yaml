@@ -12,6 +12,11 @@ Limit the input size to the smallest acceptable value.
 `load()` throws on malformed input. Always wrap it in `try/catch` and treat any
 error as a rejected document.
 
+Wrap `dump()` in `try/catch` too. Even if `load()` succeeds, aliases can cause
+`dump()` to exceed `maxDepth` or `maxOutputLength`. Set the output limit as low
+as your application allows, for example `yaml.dump(data, { maxOutputLength: 100000 })`.
+Leave `noRefs` at its default of `false` to avoid expanding shared collections.
+
 ### 3. Traverse with a node limit before materializing
 
 Aliases let a tiny document expand into a huge object graph (the "billion

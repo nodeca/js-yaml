@@ -41,6 +41,47 @@ describe('Pathological tests', function () {
       assertYamlException(function () { yaml.load('{a: '.repeat(100000)) },
         /nesting exceeded maxDepth/)
     })
+
+    it('limits depth while looking for duplicate references before dumping', function () {
+      let data = []
+      for (let i = 0; i < 10000; i++) data = [data]
+      assertYamlException(() => yaml.dump(data), /nesting exceeded maxDepth \(100\)/)
+    })
+  })
+
+  describe('Dump limits', function () {
+    it('counts collections even without indentation or reference tracking', function () {
+      const data = [{ a: [] }]
+      const options = { flowLevel: 0, noRefs: true, maxDepth: 3 }
+      assert.strictEqual(yaml.dump(data, options), '[{a: []}]\n')
+      options.maxDepth = 2
+      assertYamlException(() => yaml.dump(data, options), /nesting exceeded maxDepth \(2\)/)
+    })
+
+    it('checks depth when sorting moves an anchor deeper', function () {
+      const shared = ['x']
+      const data = { b: shared, a: [shared] }
+      assert.strictEqual(yaml.dump(data, { maxDepth: 2 }), 'b: &ref_0\n  - x\na:\n  - *ref_0\n')
+      assertYamlException(() => yaml.dump(data, { maxDepth: 2, sortKeys: true }), /maxDepth/)
+    })
+
+    it('counts the final newline and excludes skipped pairs', function () {
+      const data = { a: { ignored: undefined } }
+      assert.strictEqual(yaml.dump(data, { indent: 8, maxOutputLength: 6 }), 'a: {}\n')
+      assertYamlException(() => yaml.dump(data, { maxOutputLength: 5 }), /output exceeded maxOutputLength \(5\)/)
+    })
+
+    it('stops expanding aliased multiline strings as soon as the output exceeds the limit', function () {
+      const data = yaml.load('[&s "a\\nb", *s, *s]')
+      assert.strictEqual(yaml.dump(data, { maxOutputLength: 39 }).length, 39)
+      assertYamlException(() => yaml.dump(data, {
+        maxOutputLength: 20,
+        replacer (key, value) {
+          if (key === '2') assert.fail('should have stopped after the second item')
+          return value
+        }
+      }), /maxOutputLength/)
+    })
   })
 
   describe('Sparse numeric keys', function () {
