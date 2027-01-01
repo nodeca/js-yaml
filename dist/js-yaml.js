@@ -1,4 +1,4 @@
-/*! js-yaml 3.15.3 https://github.com/nodeca/js-yaml */(function(f){if(typeof exports==="object"&&typeof module!=="undefined"){module.exports=f()}else if(typeof define==="function"&&define.amd){define([],f)}else{var g;if(typeof window!=="undefined"){g=window}else if(typeof global!=="undefined"){g=global}else if(typeof self!=="undefined"){g=self}else{g=this}g.jsyaml = f()}})(function(){var define,module,exports;return (function(){function r(e,n,t){function o(i,f){if(!n[i]){if(!e[i]){var c="function"==typeof require&&require;if(!f&&c)return c(i,!0);if(u)return u(i,!0);var a=new Error("Cannot find module '"+i+"'");throw a.code="MODULE_NOT_FOUND",a}var p=n[i]={exports:{}};e[i][0].call(p.exports,function(r){var n=e[i][1][r];return o(n||r)},p,p.exports,r,e,n,t)}return n[i].exports}for(var u="function"==typeof require&&require,i=0;i<t.length;i++)o(t[i]);return o}return r})()({1:[function(require,module,exports){
+/*! js-yaml https://github.com/nodeca/js-yaml */(function(f){if(typeof exports==="object"&&typeof module!=="undefined"){module.exports=f()}else if(typeof define==="function"&&define.amd){define([],f)}else{var g;if(typeof window!=="undefined"){g=window}else if(typeof global!=="undefined"){g=global}else if(typeof self!=="undefined"){g=self}else{g=this}g.jsyaml = f()}})(function(){var define,module,exports;return (function(){function r(e,n,t){function o(i,f){if(!n[i]){if(!e[i]){var c="function"==typeof require&&require;if(!f&&c)return c(i,!0);if(u)return u(i,!0);var a=new Error("Cannot find module '"+i+"'");throw a.code="MODULE_NOT_FOUND",a}var p=n[i]={exports:{}};e[i][0].call(p.exports,function(r){var n=e[i][1][r];return o(n||r)},p,p.exports,r,e,n,t)}return n[i].exports}for(var u="function"==typeof require&&require,i=0;i<t.length;i++)o(t[i]);return o}return r})()({1:[function(require,module,exports){
 'use strict';
 
 
@@ -221,20 +221,43 @@ function State(options) {
   this.noRefs        = options['noRefs'] || false;
   this.noCompatMode  = options['noCompatMode'] || false;
   this.condenseFlow  = options['condenseFlow'] || false;
+  this.maxDepth = typeof options['maxDepth'] === 'number' ? options['maxDepth'] : 100;
+  this.maxOutputLength = typeof options['maxOutputLength'] === 'number' ? options['maxOutputLength'] : 20000000;
 
   this.implicitTypes = this.schema.compiledImplicit;
   this.explicitTypes = this.schema.compiledExplicit;
 
   this.tag = null;
   this.result = '';
+  this.depth = 0;
+  this.outputLength = 0;
 
   this.duplicates = [];
   this.usedDuplicates = null;
 }
 
+function checkDepth(state, depth) {
+  if (depth > state.maxDepth) {
+    throw new YAMLException('nesting exceeded maxDepth (' + state.maxDepth + ')');
+  }
+}
+
+function checkOutputLength(state, length) {
+  if (length > state.maxOutputLength) {
+    throw new YAMLException('output exceeded maxOutputLength (' + state.maxOutputLength + ')');
+  }
+}
+
+// Count only completed items and pairs. Measure from the start of the
+// collection so nested output is counted once and skipped pairs cost nothing.
+function updateOutputLength(state, start, result) {
+  state.outputLength = start + result.length;
+  checkOutputLength(state, state.outputLength);
+}
+
 // Indents every line in a string. Empty lines (\n only) are not indented.
-function indentString(string, spaces) {
-  var ind = common.repeat(' ', spaces),
+function indentString(state, string, spaces) {
+  var ind = null,
       position = 0,
       next = -1,
       result = '',
@@ -251,16 +274,26 @@ function indentString(string, spaces) {
       position = next + 1;
     }
 
-    if (line.length && line !== '\n') result += ind;
+    if (line.length && line !== '\n') {
+      if (ind === null) {
+        checkOutputLength(state, spaces);
+        ind = common.repeat(' ', spaces);
+      }
+      result += ind;
+    }
 
     result += line;
+    // Indentation alone can push a single scalar past the limit.
+    checkOutputLength(state, state.outputLength + result.length);
   }
 
   return result;
 }
 
 function generateNextLine(state, level) {
-  return '\n' + common.repeat(' ', state.indent * level);
+  var indent = state.indent * level;
+  checkOutputLength(state, indent + 1);
+  return '\n' + common.repeat(' ', indent);
 }
 
 function testImplicitResolving(state, str) {
@@ -482,10 +515,10 @@ function writeScalar(state, string, level, iskey) {
         return "'" + string.replace(/'/g, "''") + "'";
       case STYLE_LITERAL:
         return '|' + blockHeader(string, state.indent)
-          + dropEndingNewline(indentString(string, indent));
+          + dropEndingNewline(indentString(state, string, indent));
       case STYLE_FOLDED:
         return '>' + blockHeader(string, state.indent)
-          + dropEndingNewline(indentString(foldString(string, lineWidth), indent));
+          + dropEndingNewline(indentString(state, foldString(string, lineWidth), indent));
       case STYLE_DOUBLE:
         return '"' + escapeString(string, lineWidth) + '"';
       default:
@@ -617,7 +650,8 @@ function escapeString(string) {
 }
 
 function writeFlowSequence(state, level, object) {
-  var _result = '',
+  var start   = state.outputLength,
+      _result = '',
       _tag    = state.tag,
       index,
       length;
@@ -627,6 +661,7 @@ function writeFlowSequence(state, level, object) {
     if (writeNode(state, level, object[index], false, false)) {
       if (index !== 0) _result += ',' + (!state.condenseFlow ? ' ' : '');
       _result += state.dump;
+      updateOutputLength(state, start, _result);
     }
   }
 
@@ -635,7 +670,8 @@ function writeFlowSequence(state, level, object) {
 }
 
 function writeBlockSequence(state, level, object, compact) {
-  var _result = '',
+  var start   = state.outputLength,
+      _result = '',
       _tag    = state.tag,
       index,
       length;
@@ -654,6 +690,7 @@ function writeBlockSequence(state, level, object, compact) {
       }
 
       _result += state.dump;
+      updateOutputLength(state, start, _result);
     }
   }
 
@@ -662,7 +699,8 @@ function writeBlockSequence(state, level, object, compact) {
 }
 
 function writeFlowMapping(state, level, object) {
-  var _result       = '',
+  var start         = state.outputLength,
+      _result       = '',
       _tag          = state.tag,
       objectKeyList = Object.keys(object),
       index,
@@ -676,18 +714,16 @@ function writeFlowMapping(state, level, object) {
     pairBuffer = '';
     if (index !== 0) pairBuffer += ', ';
 
-    if (state.condenseFlow) pairBuffer += '"';
-
     objectKey = objectKeyList[index];
     objectValue = object[objectKey];
 
-    if (!writeNode(state, level, objectKey, false, false)) {
+    if (!writeNode(state, level, objectKey, false, false, true)) {
       continue; // Skip this pair because of invalid key;
     }
 
     if (state.dump.length > 1024) pairBuffer += '? ';
 
-    pairBuffer += state.dump + (state.condenseFlow ? '"' : '') + ':' + (state.condenseFlow ? '' : ' ');
+    pairBuffer += state.dump + (state.condenseFlow ? ':' : ': ');
 
     if (!writeNode(state, level, objectValue, false, false)) {
       continue; // Skip this pair because of invalid value.
@@ -697,6 +733,7 @@ function writeFlowMapping(state, level, object) {
 
     // Both key and value are valid.
     _result += pairBuffer;
+    updateOutputLength(state, start, _result);
   }
 
   state.tag = _tag;
@@ -704,7 +741,8 @@ function writeFlowMapping(state, level, object) {
 }
 
 function writeBlockMapping(state, level, object, compact) {
-  var _result       = '',
+  var start         = state.outputLength,
+      _result       = '',
       _tag          = state.tag,
       objectKeyList = Object.keys(object),
       index,
@@ -729,10 +767,6 @@ function writeBlockMapping(state, level, object, compact) {
   for (index = 0, length = objectKeyList.length; index < length; index += 1) {
     pairBuffer = '';
 
-    if (!compact || index !== 0) {
-      pairBuffer += generateNextLine(state, level);
-    }
-
     objectKey = objectKeyList[index];
     objectValue = object[objectKey];
 
@@ -753,12 +787,16 @@ function writeBlockMapping(state, level, object, compact) {
 
     pairBuffer += state.dump;
 
-    if (explicitPair) {
-      pairBuffer += generateNextLine(state, level);
-    }
-
     if (!writeNode(state, level + 1, objectValue, true, explicitPair)) {
       continue; // Skip this pair because of invalid value.
+    }
+
+    // Only generate indentation for pairs that will be emitted.
+    if (!compact || index !== 0) {
+      _result += generateNextLine(state, level);
+    }
+    if (explicitPair) {
+      pairBuffer += generateNextLine(state, level);
     }
 
     if (state.dump && CHAR_LINE_FEED === state.dump.charCodeAt(0)) {
@@ -769,8 +807,8 @@ function writeBlockMapping(state, level, object, compact) {
 
     pairBuffer += state.dump;
 
-    // Both key and value are valid.
     _result += pairBuffer;
+    updateOutputLength(state, start, _result);
   }
 
   state.tag = _tag;
@@ -823,7 +861,8 @@ function writeNode(state, level, object, block, compact, iskey) {
     detectType(state, object, true);
   }
 
-  var type = _toString.call(state.dump);
+  var type = _toString.call(state.dump),
+      inblock = block;
 
   if (block) {
     block = (state.flowLevel < 0 || state.flowLevel > level);
@@ -845,8 +884,11 @@ function writeNode(state, level, object, block, compact, iskey) {
   if (duplicate && state.usedDuplicates[duplicateIndex]) {
     state.dump = '*ref_' + duplicateIndex;
   } else {
-    if (objectOrArray && duplicate && !state.usedDuplicates[duplicateIndex]) {
-      state.usedDuplicates[duplicateIndex] = true;
+    // Indentation level does not track nesting in flow style or with noArrayIndent.
+    if (objectOrArray) {
+      state.depth++;
+      checkDepth(state, state.depth);
+      if (duplicate) state.usedDuplicates[duplicateIndex] = true;
     }
     if (type === '[object Object]') {
       if (block && (Object.keys(state.dump).length !== 0)) {
@@ -874,13 +916,19 @@ function writeNode(state, level, object, block, compact, iskey) {
         }
       }
     } else if (type === '[object String]') {
-      if (state.tag !== '?') {
-        writeScalar(state, state.dump, level, iskey);
+      if (state.condenseFlow && iskey && !inblock) {
+        // Escape the key itself. Wrapping an already serialized key in
+        // double quotes would leave embedded quotes unescaped.
+        state.dump = '"' + escapeString(state.dump) + '"';
+      } else if (state.tag !== '?') {
+        writeScalar(state, state.dump, level, iskey && inblock);
       }
     } else {
       if (state.skipInvalid) return false;
       throw new YAMLException('unacceptable kind of an object to dump ' + type);
     }
+
+    if (objectOrArray) state.depth--;
 
     if (state.tag !== null && state.tag !== '?') {
       state.dump = '!<' + state.tag + '> ' + state.dump;
@@ -896,7 +944,7 @@ function getDuplicateReferences(object, state) {
       index,
       length;
 
-  inspectNode(object, objects, duplicatesIndexes);
+  inspectNode(state, object, objects, duplicatesIndexes, 0);
 
   for (index = 0, length = duplicatesIndexes.length; index < length; index += 1) {
     state.duplicates.push(objects[duplicatesIndexes[index]]);
@@ -904,7 +952,7 @@ function getDuplicateReferences(object, state) {
   state.usedDuplicates = new Array(length);
 }
 
-function inspectNode(object, objects, duplicatesIndexes) {
+function inspectNode(state, object, objects, duplicatesIndexes, depth) {
   var objectKeyList,
       index,
       length;
@@ -916,17 +964,20 @@ function inspectNode(object, objects, duplicatesIndexes) {
         duplicatesIndexes.push(index);
       }
     } else {
+      // Count ancestors here. The object itself may be a scalar (e.g. Date).
+      // writeNode checks the actual collections after type resolution.
+      checkDepth(state, depth);
       objects.push(object);
 
       if (Array.isArray(object)) {
         for (index = 0, length = object.length; index < length; index += 1) {
-          inspectNode(object[index], objects, duplicatesIndexes);
+          inspectNode(state, object[index], objects, duplicatesIndexes, depth + 1);
         }
       } else {
         objectKeyList = Object.keys(object);
 
         for (index = 0, length = objectKeyList.length; index < length; index += 1) {
-          inspectNode(object[objectKeyList[index]], objects, duplicatesIndexes);
+          inspectNode(state, object[objectKeyList[index]], objects, duplicatesIndexes, depth + 1);
         }
       }
     }
@@ -940,7 +991,10 @@ function dump(input, options) {
 
   if (!state.noRefs) getDuplicateReferences(input, state);
 
-  if (writeNode(state, 0, input, true, true)) return state.dump + '\n';
+  if (writeNode(state, 0, input, true, true)) {
+    checkOutputLength(state, state.dump.length + 1);
+    return state.dump + '\n';
+  }
 
   return '';
 }
@@ -1123,6 +1177,16 @@ function charFromCodepoint(c) {
     ((c - 0x010000) >> 10) + 0xD800,
     ((c - 0x010000) & 0x03FF) + 0xDC00
   );
+}
+
+function createMapping() {
+  // Sparse numeric keys can make V8 repeatedly switch between array and
+  // dictionary storage, taking quadratic time. A non-enumerable index forces
+  // dictionary storage even after the index is deleted.
+  var mapping = {};
+  Object.defineProperty(mapping, 0, { configurable: true });
+  delete mapping[0];
+  return mapping;
 }
 
 // set a property of a literal object, while protecting against prototype pollution,
@@ -1377,7 +1441,7 @@ function storeMappingPair(state, _result, overridableKeys, keyTag, keyNode, valu
   keyNode = normalizedKey;
 
   if (_result === null) {
-    _result = {};
+    _result = createMapping();
   }
 
   if (keyTag === 'tag:yaml.org,2002:merge') {
@@ -1757,7 +1821,7 @@ function readFlowCollection(state, nodeIndent) {
   } else if (ch === 0x7B/* { */) {
     terminator = 0x7D;/* } */
     isMapping = true;
-    _result = {};
+    _result = createMapping();
   } else {
     return false;
   }
@@ -2048,7 +2112,7 @@ function readBlockMapping(state, nodeIndent, flowIndent) {
       _pos,
       _tag          = state.tag,
       _anchor       = state.anchor,
-      _result       = {},
+      _result       = createMapping(),
       overridableKeys = {},
       keyTag        = null,
       keyNode       = null,
