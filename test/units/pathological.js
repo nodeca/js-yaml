@@ -30,6 +30,19 @@ test('loads sparse numeric anchors without quadratic storage conversions', funct
   assert.strictEqual(yaml.load(lines.join('\n')).length, lines.length);
 });
 
+test('merges sparse numeric keys without quadratic storage conversions', function () {
+  var lines = [], group, i, result;
+
+  this.timeout(5000);
+
+  for (group = 1; group <= 300; group++) {
+    for (i = 0; i < 128; i++) lines.push('<<: {' + (group * 1100 - i) + ': a}');
+  }
+
+  result = yaml.load(lines.join('\n'), { maxTotalMergeKeys: -1 });
+  assert.strictEqual(Object.keys(result).length, lines.length);
+});
+
 
 suite('Dump limits', function () {
   test('limits depth while looking for duplicate references before dumping', function () {
