@@ -111,6 +111,19 @@ describe('Pathological tests', function () {
       assert.strictEqual(yaml.load(input).second.length, items.length)
       assert.ok(performance.now() - start < 5000)
     })
+
+    it('merges numeric keys without quadratic storage conversions', function () {
+      const lines = []
+      for (let group = 1; group <= 300; group++) {
+        for (let i = 0; i < 128; i++) lines.push(`<<: {${group * 1100 - i}: a}`)
+      }
+
+      const input = lines.join('\n')
+      const start = performance.now()
+      const result = yaml.load(input, { maxTotalMergeKeys: -1 })
+      assert.strictEqual(Object.keys(result).length, lines.length)
+      assert.ok(performance.now() - start < 5000)
+    })
   })
 
   describe('Merge aliases', function () {
