@@ -327,9 +327,10 @@ function writeBlockMapping (state: PresenterState, level: number, node: MappingN
       : writeNode(state, level + 1, key, node, { block: true, compact: true, iskey: true })
     const keyText = keyRender.text
 
-    // Block key, over-long key, or multiline scalar key forces explicit form.
-    // Multiline isn't a spec requirement — just matches pyyaml's simple-key rule.
-    const keyHasLineBreak = key.kind === 'scalar' && key.value.indexOf('\n') !== -1
+    // Like PyYAML, use explicit keys for multiline scalars even if quoted on one line.
+    // A styling rule can also render a single-line key as a block scalar.
+    const keyHasLineBreak = key.kind === 'scalar' &&
+      (key.value.includes('\n') || keyText.includes('\n'))
 
     // YAML limits an implicit key to 1024 Unicode code points. `length` counts
     // UTF-16 code units, never fewer than code points, so it is a cheap safe

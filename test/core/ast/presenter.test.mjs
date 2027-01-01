@@ -53,6 +53,23 @@ describe('ast presenter', () => {
     assert.equal(dump({ [keyOverLimit]: 'value' }), `? ${keyOverLimit}\n: value\n`)
   })
 
+  it('uses an explicit key when a styling rule selects a block scalar', () => {
+    const input = { foo: 'bar' }
+
+    for (const [style, expected] of [
+      [SCALAR_STYLE.LITERAL_BLOCK, '? |-\n  foo\n: bar\n'],
+      [SCALAR_STYLE.FOLDED_BLOCK, '? >-\n  foo\n: bar\n']
+    ]) {
+      const scalarStyleRules = [layout => {
+        if (layout.isKey && (layout.allowedStylesMask & (1 << style))) layout.style = style
+      }]
+      const output = dump(input, { scalarStyleRules })
+
+      assert.equal(output, expected)
+      assert.deepEqual(load(output), input)
+    }
+  })
+
   it('separates an alias key from the colon in a flow mapping', () => {
     const schema = CORE_SCHEMA.withTags(realMapTag)
     const shared = new Map([['x', 1]])
