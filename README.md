@@ -167,8 +167,8 @@ Same as `safeLoadAll()` but uses `DEFAULT_FULL_SCHEMA` by default.
 ### safeDump (object [ , options ])
 
 Serializes `object` as a YAML document. Uses `DEFAULT_SAFE_SCHEMA`, so it will
-throw an exception if you try to dump regexps or functions. However, you can
-disable exceptions by setting the `skipInvalid` option to `true`.
+throw an exception if you try to dump regexps or functions. Set `skipInvalid`
+to `true` to skip those values.
 
 options:
 
@@ -183,6 +183,10 @@ options:
 - `sortKeys` _(default: `false`)_ - if `true`, sort keys when dumping YAML. If a
   function, use the function to sort the keys.
 - `lineWidth` _(default: `80`)_ - set max line width.
+- `maxDepth` _(default: 100)_ - maximum nesting depth of mappings and sequences.
+- `maxOutputLength` _(default: 20000000)_ - maximum length of the YAML string,
+  including the final newline. Both `safeDump()` and `dump()` throw a `YAMLException`
+  if either limit is exceeded.
 - `noRefs` _(default: `false`)_ - if `true`, don't convert duplicate objects into references
 - `noCompatMode` _(default: `false`)_ - if `true` don't try to be compatible with older
   yaml versions. Currently: don't quote "yes", "no" and so on, as required for YAML 1.1
@@ -229,7 +233,7 @@ safeDump (object, {
 
 ### dump (object [ , options ])
 
-Same as `safeDump()` but without limits (uses `DEFAULT_FULL_SCHEMA` by default).
+Same as `safeDump()` but uses `DEFAULT_FULL_SCHEMA` by default.
 
 
 Supported YAML types

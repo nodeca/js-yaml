@@ -17,3 +17,58 @@ test('loads sparse numeric mapping keys without quadratic storage conversions', 
 
   assert.strictEqual(Object.keys(yaml.load(lines.join('\n'))).length, lines.length);
 });
+
+
+suite('Dump limits', function () {
+  test('limits depth while looking for duplicate references before dumping', function () {
+    var data = [], i;
+    for (i = 0; i < 10000; i++) data = [ data ];
+
+    assert.throws(function () {
+      yaml.dump(data);
+    }, { name: 'YAMLException', message: 'nesting exceeded maxDepth (100)' });
+  });
+
+  test('counts collections even without indentation or reference tracking', function () {
+    var data = [ { a: [] } ];
+    var options = { flowLevel: 0, noRefs: true, maxDepth: 3 };
+
+    assert.strictEqual(yaml.safeDump(data, options), '[{a: []}]\n');
+    options.maxDepth = 2;
+    assert.throws(function () {
+      yaml.safeDump(data, options);
+    }, /nesting exceeded maxDepth \(2\)/);
+  });
+
+  test('checks depth when sorting moves an anchor deeper', function () {
+    var shared = [ 'x' ];
+    var data = { b: shared, a: [ shared ] };
+
+    assert.strictEqual(yaml.dump(data, { maxDepth: 2 }), 'b: &ref_0\n  - x\na:\n  - *ref_0\n');
+    assert.throws(function () {
+      yaml.dump(data, { maxDepth: 2, sortKeys: true });
+    }, /maxDepth/);
+  });
+
+  test('counts the final newline and excludes skipped pairs', function () {
+    var data = { a: { ignored: undefined } };
+    var options = { skipInvalid: true, indent: 8, maxOutputLength: 6 };
+
+    assert.strictEqual(yaml.safeDump(data, options), 'a: {}\n');
+    options.maxOutputLength = 5;
+    assert.throws(function () {
+      yaml.safeDump(data, options);
+    }, { name: 'YAMLException', message: 'output exceeded maxOutputLength (5)' });
+  });
+
+  test('stops expanding aliased multiline strings as soon as the output exceeds the limit', function () {
+    var data = yaml.safeLoad('[&s "a\\nb", *s, *s]');
+
+    assert.strictEqual(yaml.dump(data, { maxOutputLength: 39 }).length, 39);
+    // Reaching the third item would cause an invalid type error in safeDump.
+    data[2] = undefined;
+    assert.throws(function () {
+      yaml.safeDump(data, { maxOutputLength: 20 });
+    }, /maxOutputLength/);
+  });
+});
