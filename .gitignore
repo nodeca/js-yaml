@@ -4,6 +4,7 @@ node_modules
 doc
 benchmark/implementations/*
 !/benchmark/implementations/current/
+test/spec/yaml-test-suite/
 .idea
 .claude/
 .codex/
