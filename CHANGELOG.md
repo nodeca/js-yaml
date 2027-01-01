@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [Unreleased]
+
+### Fixed
+- Dumping long strings (a few million characters) no longer throws
+  `RangeError: Maximum call stack size exceeded` in scalar style checks, #824.
+
+
 ## [5.6.2] - 2026-12-28
 
 ### Changed

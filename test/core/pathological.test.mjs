@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test'
-import { load, YAMLException, YAML11_SCHEMA } from 'js-yaml'
+import assert from 'node:assert'
+import { dump, load, YAMLException, YAML11_SCHEMA } from 'js-yaml'
 
 function assertYamlException (fn, pattern) {
   try {
@@ -29,6 +30,26 @@ function createMergeChain (count) {
 }
 
 describe('Pathological tests', () => {
+  describe('Long scalars', () => {
+    it('dumps strings of a few million characters without stack overflow', () => {
+      const text = 'a'.repeat(2200000)
+      assert.strictEqual(dump({ text }), `text: ${text}\n`)
+      assert.strictEqual(load(dump({ text })).text, text)
+    })
+
+    it('dumps binary data whose base64 form is a few million characters', () => {
+      const file = new Uint8Array(1600000)
+      assert.ok(dump({ file }).startsWith('file: !!binary '))
+    })
+
+    it('still rejects plain style for a long string that is not plain-safe at the end', () => {
+      const text = `${'a'.repeat(2200000)}: x`
+      const out = dump({ text })
+      assert.ok(!out.startsWith('text: a'))
+      assert.strictEqual(load(out).text, text)
+    })
+  })
+
   describe('Deep nesting', () => {
     it('throws YAMLException on deep array nesting (not stack overflow error)', () => {
       assertYamlException(() => { load('['.repeat(100000)) },

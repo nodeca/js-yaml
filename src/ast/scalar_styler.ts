@@ -32,90 +32,91 @@ type ScalarStyleRule = (layout: ScalarLayout) => void
 
 function setBit (mask: number, bit: number): number { return mask | (1 << bit) }
 
-// YAML 1.2.2 character productions.
+// The style checks below used to be regexps matching the whole value with a
+// repeated group, `^(?:...)*$`, built directly from the YAML 1.2.2 BNF.
+// Engines spend a stack frame per repetition, so dumping a string of a few
+// million characters overflowed the call stack. The checks are now written
+// so that no repetition spans the value: single character classes where the
+// production is one, and a search for the first violating position for plain
+// style, whose grammar is local (every rule looks at a character and its
+// immediate neighbours).
+//
+// Character classes are the YAML 1.2.2 productions written out explicitly.
 // https://yaml.org/spec/1.2.2/#51-character-set
-const SRC_C_PRINTABLE = '[\\x09\\x0A\\x0D\\x20-\\x7E\\x85\\xA0-\\uD7FF\\uE000-\\uFFFD\\u{10000}-\\u{10FFFF}]'
-const SRC_B_CHAR = '[\\n\\r]'
-const SRC_C_BYTE_ORDER_MARK = '\\uFEFF'
-const SRC_S_WHITE = '[ \\t]'
-const SRC_NB_CHAR = `(?:(?!(?:${SRC_B_CHAR}|${SRC_C_BYTE_ORDER_MARK}))${SRC_C_PRINTABLE})`
-const SRC_NS_CHAR = `(?:(?!${SRC_S_WHITE})${SRC_NB_CHAR})`
 
-// YAML 1.2.2 [2] nb-json.
-const SRC_NB_JSON = '[\\x09\\x20-\\uD7FF\\uE000-\\uFFFF\\u{10000}-\\u{10FFFF}]'
+// [34] ns-char: [1] c-printable minus [3] b-char, [4] c-byte-order-mark
+// and [32] s-white.
+const CLS_NS_CHAR = '[\\x21-\\x7E\\x85\\xA0-\\uD7FF\\uE000-\\uFEFE\\uFF00-\\uFFFD\\u{10000}-\\u{10FFFF}]'
 
-// YAML 1.2.2 indicator productions.
-// https://yaml.org/spec/1.2.2/#54-indicator-characters
-const SRC_C_INDICATOR = '[-?:,\\[\\]{}#&*!|>\'"%@`]'
-const SRC_C_FLOW_INDICATOR = '[,\\[\\]{}]'
+// [129] ns-plain-safe(flow-in): ns-char minus [23] c-flow-indicator.
+const CLS_NS_PLAIN_SAFE_FLOW_IN =
+  '[\\x21-\\x2B\\x2D-\\x5A\\\\\\x5E-\\x7A\\x7C\\x7E\\x85\\xA0-\\uD7FF\\uE000-\\uFEFE\\uFF00-\\uFFFD\\u{10000}-\\u{10FFFF}]'
 
-// YAML 1.2.2 [127]-[129] ns-plain-safe(c).
-// https://yaml.org/spec/1.2.2/#733-plain-style
-const SRC_NS_PLAIN_SAFE_FLOW_OUT = SRC_NS_CHAR
-const SRC_NS_PLAIN_SAFE_FLOW_IN = `(?:(?!${SRC_C_FLOW_INDICATOR})${SRC_NS_CHAR})`
+// The first alternative of [126] ns-plain-first(c): ns-char minus
+// [22] c-indicator. The second alternative, one of `?:-` followed by
+// ns-plain-safe(c), is spelled out in plainStyleViolation below.
+const CLS_NS_PLAIN_FIRST =
+  '[\\x24\\x28-\\x29\\x2B\\x2E-\\x39\\x3B-\\x3D\\x41-\\x5A\\\\\\x5E-\\x5F\\x61-\\x7A\\x7E\\x85\\xA0-\\uD7FF\\uE000-\\uFEFE\\uFF00-\\uFFFD\\u{10000}-\\u{10FFFF}]'
 
-// YAML 1.2.2 [126] ns-plain-first(c).
-const SRC_NS_PLAIN_FIRST_FLOW_OUT =
-  `(?:(?:(?!${SRC_C_INDICATOR})${SRC_NS_CHAR})|[?:-](?=${SRC_NS_PLAIN_SAFE_FLOW_OUT}))`
-const SRC_NS_PLAIN_FIRST_FLOW_IN =
-  `(?:(?:(?!${SRC_C_INDICATOR})${SRC_NS_CHAR})|[?:-](?=${SRC_NS_PLAIN_SAFE_FLOW_IN}))`
+// Characters that may appear anywhere in a plain value: c-printable minus
+// CR and c-byte-order-mark. LF is the folded line break of [134]-[135];
+// the one-line variants (keys) exclude it. The flow-in variants also
+// exclude c-flow-indicator, which [130] ns-plain-char(flow-in) cannot
+// consume in any position.
+const CLS_PLAIN_VALUE =
+  '[\\x09\\x0A\\x20-\\x7E\\x85\\xA0-\\uD7FF\\uE000-\\uFEFE\\uFF00-\\uFFFD\\u{10000}-\\u{10FFFF}]'
+const CLS_PLAIN_VALUE_FLOW_IN =
+  '[\\x09\\x0A\\x20-\\x2B\\x2D-\\x5A\\\\\\x5E-\\x7A\\x7C\\x7E\\x85\\xA0-\\uD7FF\\uE000-\\uFEFE\\uFF00-\\uFFFD\\u{10000}-\\u{10FFFF}]'
+const CLS_PLAIN_VALUE_ONE_LINE =
+  '[\\x09\\x20-\\x7E\\x85\\xA0-\\uD7FF\\uE000-\\uFEFE\\uFF00-\\uFFFD\\u{10000}-\\u{10FFFF}]'
+const CLS_PLAIN_VALUE_ONE_LINE_FLOW_IN =
+  '[\\x09\\x20-\\x2B\\x2D-\\x5A\\\\\\x5E-\\x7A\\x7C\\x7E\\x85\\xA0-\\uD7FF\\uE000-\\uFEFE\\uFF00-\\uFFFD\\u{10000}-\\u{10FFFF}]'
 
-// YAML 1.2.2 [130] ns-plain-char(c).
-// The production itself requires lookbehind, so these regexps require ES2018 lookbehind support.
-// const SRC_NS_PLAIN_CHAR_FLOW_OUT =
-//   `(?:(?:(?![:#])${SRC_NS_PLAIN_SAFE_FLOW_OUT})|(?<=${SRC_NS_CHAR})#|:(?=${SRC_NS_PLAIN_SAFE_FLOW_OUT}))`
-// const SRC_NS_PLAIN_CHAR_FLOW_IN =
-//   `(?:(?:(?![:#])${SRC_NS_PLAIN_SAFE_FLOW_IN})|(?<=${SRC_NS_CHAR})#|:(?=${SRC_NS_PLAIN_SAFE_FLOW_IN}))`
+// Matches the first position where a value breaks [131] ns-plain(n,c)
+// (or [133] ns-plain-one-line(c) for keys), instead of matching the whole
+// value. Each alternative is one local rule of [126]-[135]:
+//
+// - empty value, or a first character that is not ns-plain-first(c);
+// - a character that cannot appear in a plain value at all;
+// - `:` not followed by ns-plain-safe(c), per [130] ns-plain-char(c);
+// - `#` at the start or after s-white or a line break: [130] only lets
+//   `#` follow a plain character, where it is part of the scalar;
+// - s-white before a line break or at the end, a trailing line break, or
+//   s-white starting a continuation line: [132] nb-ns-plain-in-line(c)
+//   and [134] s-ns-plain-next-line(n,c) require every line to end and
+//   (after the first) start with a plain character.
+function plainStyleViolation (safe: string, value: string): RegExp {
+  return new RegExp(
+    '^$' +
+    `|^(?!(?:${CLS_NS_PLAIN_FIRST}|[?:-](?=${safe})))[^]` +
+    `|(?!${value})[^]` +
+    `|:(?!${safe})` +
+    '|(?:^|[ \\t\\n])#' +
+    '|[ \\t](?=\\n)|[ \\t\\n]$|\\n[ \\t]',
+    'u'
+  )
+}
 
-// ES2015-compatible alternative without lookbehind: consume each run of hashes
-// together with the preceding non-hash ns-plain-char.
-const SRC_NS_PLAIN_CHAR_FLOW_OUT =
-  `(?:(?:(?![:#])${SRC_NS_PLAIN_SAFE_FLOW_OUT})|:(?=${SRC_NS_PLAIN_SAFE_FLOW_OUT}))#*`
-const SRC_NS_PLAIN_CHAR_FLOW_IN =
-  `(?:(?:(?![:#])${SRC_NS_PLAIN_SAFE_FLOW_IN})|:(?=${SRC_NS_PLAIN_SAFE_FLOW_IN}))#*`
-
-// YAML 1.2.2 [132] nb-ns-plain-in-line(c).
-const SRC_NB_NS_PLAIN_IN_LINE_FLOW_OUT = `(?:${SRC_S_WHITE}*${SRC_NS_PLAIN_CHAR_FLOW_OUT})*`
-const SRC_NB_NS_PLAIN_IN_LINE_FLOW_IN = `(?:${SRC_S_WHITE}*${SRC_NS_PLAIN_CHAR_FLOW_IN})*`
-
-// YAML 1.2.2 [133] ns-plain-one-line(c).
-const SRC_NS_PLAIN_ONE_LINE_FLOW_OUT =
-  `${SRC_NS_PLAIN_FIRST_FLOW_OUT}#*${SRC_NB_NS_PLAIN_IN_LINE_FLOW_OUT}`
-const SRC_NS_PLAIN_ONE_LINE_FLOW_IN =
-  `${SRC_NS_PLAIN_FIRST_FLOW_IN}#*${SRC_NB_NS_PLAIN_IN_LINE_FLOW_IN}`
-const SRC_NS_PLAIN_ONE_LINE_BLOCK_KEY = SRC_NS_PLAIN_ONE_LINE_FLOW_OUT
-const SRC_NS_PLAIN_ONE_LINE_FLOW_KEY = SRC_NS_PLAIN_ONE_LINE_FLOW_IN
-
-// YAML 1.2.2 [134] s-ns-plain-next-line(n,c).
-// ScalarNode.value contains the folded value, not the source text: one source
-// line break became a space, while k > 1 breaks became k - 1 LF characters.
-// The space case is already accepted by [132]; each remaining run of LFs
-// therefore represents a transition to the next non-empty content line in [134].
-const SRC_S_NS_PLAIN_NEXT_LINE_FLOW_OUT =
-  `\\n+${SRC_NS_PLAIN_CHAR_FLOW_OUT}${SRC_NB_NS_PLAIN_IN_LINE_FLOW_OUT}`
-const SRC_S_NS_PLAIN_NEXT_LINE_FLOW_IN =
-  `\\n+${SRC_NS_PLAIN_CHAR_FLOW_IN}${SRC_NB_NS_PLAIN_IN_LINE_FLOW_IN}`
-
-// YAML 1.2.2 [135] ns-plain-multi-line(n,c).
-const SRC_NS_PLAIN_MULTI_LINE_FLOW_OUT =
-  `${SRC_NS_PLAIN_ONE_LINE_FLOW_OUT}(?:${SRC_S_NS_PLAIN_NEXT_LINE_FLOW_OUT})*`
-const SRC_NS_PLAIN_MULTI_LINE_FLOW_IN =
-  `${SRC_NS_PLAIN_ONE_LINE_FLOW_IN}(?:${SRC_S_NS_PLAIN_NEXT_LINE_FLOW_IN})*`
-
-// YAML 1.2.2 [131] ns-plain(n,c).
-const NS_PLAIN_FLOW_OUT = new RegExp(`^(?:${SRC_NS_PLAIN_MULTI_LINE_FLOW_OUT})$`, 'u')
-const NS_PLAIN_FLOW_IN = new RegExp(`^(?:${SRC_NS_PLAIN_MULTI_LINE_FLOW_IN})$`, 'u')
-const NS_PLAIN_BLOCK_KEY = new RegExp(`^(?:${SRC_NS_PLAIN_ONE_LINE_BLOCK_KEY})$`, 'u')
-const NS_PLAIN_FLOW_KEY = new RegExp(`^(?:${SRC_NS_PLAIN_ONE_LINE_FLOW_KEY})$`, 'u')
+const NS_PLAIN_FLOW_OUT_VIOLATION = plainStyleViolation(CLS_NS_CHAR, CLS_PLAIN_VALUE)
+const NS_PLAIN_FLOW_IN_VIOLATION =
+  plainStyleViolation(CLS_NS_PLAIN_SAFE_FLOW_IN, CLS_PLAIN_VALUE_FLOW_IN)
+const NS_PLAIN_BLOCK_KEY_VIOLATION =
+  plainStyleViolation(CLS_NS_CHAR, CLS_PLAIN_VALUE_ONE_LINE)
+const NS_PLAIN_FLOW_KEY_VIOLATION =
+  plainStyleViolation(CLS_NS_PLAIN_SAFE_FLOW_IN, CLS_PLAIN_VALUE_ONE_LINE_FLOW_IN)
 
 // YAML 1.2.2 [118]-[125], projected to ScalarNode.value: doubled quotes
 // are already decoded, and flow folding represents content line feeds as LF.
-const NB_SINGLE_ONE_LINE = new RegExp(`^(?:${SRC_NB_JSON})*$`, 'u')
-const NB_SINGLE_MULTI_LINE = new RegExp(`^(?:${SRC_NB_JSON}|\\n)*$`, 'u')
+// [2] nb-json as a single character class; the multi-line variant also
+// allows LF.
+const NB_SINGLE_ONE_LINE = /^[\x09\x20-\uD7FF\uE000-\uFFFF\u{10000}-\u{10FFFF}]*$/u
+const NB_SINGLE_MULTI_LINE = /^[\x09\x0A\x20-\uD7FF\uE000-\uFFFF\u{10000}-\u{10FFFF}]*$/u
 
 // YAML 1.2.2 [170]-[182], projected to ScalarNode.value: source line breaks
-// are normalized to LF; every other content character must be nb-char.
-const BLOCK_SCALAR_CONTENT = new RegExp(`^(?:${SRC_NB_CHAR}|\\n)*$`, 'u')
+// are normalized to LF; every other content character must be [33] nb-char,
+// which is c-printable minus b-char and c-byte-order-mark.
+const BLOCK_SCALAR_CONTENT =
+  /^[\x09\x0A\x20-\x7E\x85\xA0-\uD7FF\uE000-\uFEFE\uFF00-\uFFFD\u{10000}-\u{10FFFF}]*$/u
 
 // YAML 1.2.2 [206] c-forbidden.
 // https://yaml.org/spec/1.2.2/#912-document-markers
@@ -132,11 +133,11 @@ function canUsePlain (layout: ScalarLayout): boolean {
 
   // Allow null to be rendered as an empty scalar; its tag is checked below.
   if (str !== '') {
-    const nsPlain = layout.isKey
-      ? (layout.flowOnly ? NS_PLAIN_FLOW_KEY : NS_PLAIN_BLOCK_KEY)
-      : (layout.flowOnly ? NS_PLAIN_FLOW_IN : NS_PLAIN_FLOW_OUT)
+    const nsPlainViolation = layout.isKey
+      ? (layout.flowOnly ? NS_PLAIN_FLOW_KEY_VIOLATION : NS_PLAIN_BLOCK_KEY_VIOLATION)
+      : (layout.flowOnly ? NS_PLAIN_FLOW_IN_VIOLATION : NS_PLAIN_FLOW_OUT_VIOLATION)
 
-    if (!nsPlain.test(str)) return false
+    if (nsPlainViolation.test(str)) return false
     if (layout.shiftOfFirstLine === 0 && C_FORBIDDEN_FIRST_LINE.test(str)) return false
 
     if (layout.shiftOfContent === 0) {
