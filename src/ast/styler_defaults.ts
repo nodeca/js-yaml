@@ -98,7 +98,6 @@ function tryLongOrMultilineAsBlock (layout: ScalarLayout): void {
   )
 
   let position = 0
-  let shouldFold = false
 
   // Check whether at least one line exceeds the width budget
   // and can be split at a space.
@@ -114,18 +113,15 @@ function tryLongOrMultilineAsBlock (layout: ScalarLayout): void {
     if (line.length > availableWidth &&
         line[0] !== ' ' &&
         / [^ \t]/.test(line)) {
-      shouldFold = true
+      layout.style = SCALAR_STYLE.FOLDED_BLOCK
+      return
     }
 
     if (nextLineBreak === -1) break
     position = nextLineBreak + 1
   }
 
-  if (shouldFold) {
-    layout.style = SCALAR_STYLE.FOLDED_BLOCK
-  } else if (multiline) {
-    layout.style = SCALAR_STYLE.LITERAL_BLOCK
-  }
+  if (multiline) layout.style = SCALAR_STYLE.LITERAL_BLOCK
 }
 
 function forbidRootBlockScalarWithIndentIndicator (layout: ScalarLayout): void {

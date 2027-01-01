@@ -1,4 +1,5 @@
 import { YAMLException } from '../common/exception.ts'
+import { ReGen } from '../common/regen.ts'
 import { SCALAR_STYLE, type ScalarStyle } from '../parser/events.ts'
 import { type Node, type ScalarNode } from './nodes.ts'
 import { type PresenterOptions } from './presenter.ts'
@@ -35,45 +36,49 @@ function setBit (mask: number, bit: number): number { return mask | (1 << bit) }
 
 // YAML 1.2.2 character productions.
 // https://yaml.org/spec/1.2.2/#51-character-set
-const SRC_C_PRINTABLE = '[\\x09\\x0A\\x0D\\x20-\\x7E\\x85\\xA0-\\uD7FF\\uE000-\\uFFFD\\u{10000}-\\u{10FFFF}]'
-const SRC_B_CHAR = '[\\n\\r]'
-const SRC_C_BYTE_ORDER_MARK = '\\uFEFF'
-const SRC_S_WHITE = '[ \\t]'
-const SRC_NB_CHAR = `(?:(?!(?:${SRC_B_CHAR}|${SRC_C_BYTE_ORDER_MARK}))${SRC_C_PRINTABLE})`
-const SRC_NS_CHAR = `(?:(?!${SRC_S_WHITE})${SRC_NB_CHAR})`
+const C_PRINTABLE = new ReGen(
+  0x09, 0x0A, 0x0D, [0x20, 0x7E], 0x85,
+  [0xA0, 0xD7FF], [0xE000, 0xFFFD], [0x10000, 0x10FFFF]
+)
+const NB_JSON = new ReGen(0x09, [0x20, 0xD7FF], [0xE000, 0x10FFFF])
+const B_CHAR = new ReGen('\n\r')
+const C_BYTE_ORDER_MARK = 0xFEFF
+const S_WHITE = new ReGen(' \t')
 
-// YAML 1.2.2 [2] nb-json.
-const SRC_NB_JSON = '[\\x09\\x20-\\uD7FF\\uE000-\\uFFFF\\u{10000}-\\u{10FFFF}]'
+// [27] nb-char and [34] ns-char.
+const NB_CHAR = C_PRINTABLE.sub(B_CHAR, C_BYTE_ORDER_MARK)
+const NS_CHAR = NB_CHAR.sub(S_WHITE)
 
 // YAML 1.2.2 indicator productions.
 // https://yaml.org/spec/1.2.2/#54-indicator-characters
-const SRC_C_INDICATOR = '[-?:,\\[\\]{}#&*!|>\'"%@`]'
-const SRC_C_FLOW_INDICATOR = '[,\\[\\]{}]'
+const C_FLOW_INDICATOR = new ReGen(',[]{}')
+const C_INDICATOR = C_FLOW_INDICATOR.add('-?:#&*!|>\'"%@`')
 
 // YAML 1.2.2 [127]-[129] ns-plain-safe(c).
 // https://yaml.org/spec/1.2.2/#733-plain-style
-const SRC_NS_PLAIN_SAFE_FLOW_OUT = SRC_NS_CHAR
-const SRC_NS_PLAIN_SAFE_FLOW_IN = `(?:(?!${SRC_C_FLOW_INDICATOR})${SRC_NS_CHAR})`
+const NS_PLAIN_SAFE_FLOW_OUT = NS_CHAR
+const NS_PLAIN_SAFE_FLOW_IN = NS_CHAR.sub(C_FLOW_INDICATOR)
 
 // A repeated group anchored at both ends can exhaust the regexp backtracking
 // stack on long scalars (#824). Search for the first violation instead.
-// (?!allowed)[^] matches one disallowed character, including a possible LF.
 
 // [123]-[125], [134] Flow folding cannot preserve s-white next to a line break.
+const SRC_S_WHITE = S_WHITE.anyOf().source
 const SRC_INVALID_FLOW_FOLD = `${SRC_S_WHITE}\\n|\\n${SRC_S_WHITE}`
 
-function invalidPlainPattern (safe: string): RegExp {
+function invalidPlainPattern (safe: ReGen): RegExp {
+  const safeChar = safe.anyOf().source
   // [126] ns-plain-first(c).
-  const first = `(?:(?!${SRC_C_INDICATOR})${SRC_NS_CHAR}|[?:-](?=${safe}))`
-  const whiteOrLF = `(?:${SRC_S_WHITE}|\\n)`
+  const first = `${NS_CHAR.sub(C_INDICATOR).anyOf().source}|[?:-]${safeChar}`
+  const whiteOrLF = S_WHITE.add('\n').anyOf().source
 
   return new RegExp([
     `^(?!${first})`,
 
     // [130] ns-plain-char(c). A colon requires a following ns-plain-safe(c).
     // A hash requires a preceding ns-char. [126] already excludes a leading hash.
-    `(?!${safe}|${whiteOrLF})[^]`,
-    `:(?!${safe})`,
+    safe.add(S_WHITE, '\n').anyExcept().source,
+    `:(?!${safeChar})`,
     `${whiteOrLF}#`,
 
     // [132]-[135] Each content line must end in a non-space character.
@@ -83,17 +88,17 @@ function invalidPlainPattern (safe: string): RegExp {
   ].join('|'), 'u')
 }
 
-const INVALID_PLAIN_FLOW_OUT = invalidPlainPattern(SRC_NS_PLAIN_SAFE_FLOW_OUT)
-const INVALID_PLAIN_FLOW_IN = invalidPlainPattern(SRC_NS_PLAIN_SAFE_FLOW_IN)
+const INVALID_PLAIN_FLOW_OUT = invalidPlainPattern(NS_PLAIN_SAFE_FLOW_OUT)
+const INVALID_PLAIN_FLOW_IN = invalidPlainPattern(NS_PLAIN_SAFE_FLOW_IN)
 
 // YAML 1.2.2 [118]-[125], projected to ScalarNode.value: doubled quotes
 // are already decoded, and flow folding represents content line feeds as LF.
-const INVALID_SINGLE_ONE_LINE = new RegExp(`(?!${SRC_NB_JSON})[^]`, 'u')
-const INVALID_SINGLE_MULTI_LINE = new RegExp(`(?!${SRC_NB_JSON}|\\n)[^]|${SRC_INVALID_FLOW_FOLD}`, 'u')
+const INVALID_SINGLE_ONE_LINE = NB_JSON.anyExcept()
+const INVALID_SINGLE_MULTI_LINE = new RegExp(`${NB_JSON.add('\n').anyExcept().source}|${SRC_INVALID_FLOW_FOLD}`, 'u')
 
 // YAML 1.2.2 [170]-[182], projected to ScalarNode.value: source line breaks
 // are normalized to LF; every other content character must be nb-char.
-const INVALID_BLOCK_CHAR = new RegExp(`(?!${SRC_NB_CHAR}|\\n)[^]`, 'u')
+const INVALID_BLOCK_CHAR = NB_CHAR.add('\n').anyExcept()
 
 // YAML 1.2.2 [206] c-forbidden.
 // https://yaml.org/spec/1.2.2/#912-document-markers
@@ -129,15 +134,16 @@ function canUsePlain (layout: ScalarLayout): boolean {
     }
   }
 
+  if (layout.node.tagged) return true
+
   // Outside the plain-syntax BNF: preserve the node tag under implicit resolution.
   const resolvedTag = layout.presenterOptions.schema.checkImplicitScalarTag(str).tagName
 
-  if (!layout.node.tagged && resolvedTag !== layout.node.tag) return false
+  if (resolvedTag !== layout.node.tag) return false
 
   // Outside YAML 1.2.2: preserve YAML 1.1 !!value semantics.
   // https://yaml.org/type/value.html
-  if (!layout.node.tagged && str === '=' &&
-      resolvedTag === layout.presenterOptions.schema.defaultScalarTag.tagName) return false
+  if (str === '=' && resolvedTag === layout.presenterOptions.schema.defaultScalarTag.tagName) return false
 
   return true
 }
@@ -160,8 +166,9 @@ function canUseSingleQuoted (layout: ScalarLayout): boolean {
   return true
 }
 
-function canUseBlock (layout: ScalarLayout): boolean {
-  if (layout.flowOnly || INVALID_BLOCK_CHAR.test(layout.node.value)) return false
+function canUseBlock (layout: ScalarLayout, plainAllowed = false): boolean {
+  if (layout.flowOnly) return false
+  if (!plainAllowed && INVALID_BLOCK_CHAR.test(layout.node.value)) return false
 
   const contentIndent = layout.shiftOfContent - layout.shiftOfParent
 
@@ -181,10 +188,13 @@ function detectAllowedStyles (layout: ScalarLayout): void {
   // [107] Double-quoted style can express arbitrary strings through escape sequences.
   let mask = setBit(0, SCALAR_STYLE.DOUBLE_QUOTED)
 
-  if (canUsePlain(layout)) mask = setBit(mask, SCALAR_STYLE.PLAIN)
-  if (canUseSingleQuoted(layout)) mask = setBit(mask, SCALAR_STYLE.SINGLE_QUOTED)
+  const plainAllowed = canUsePlain(layout)
+  if (plainAllowed) mask = setBit(mask, SCALAR_STYLE.PLAIN)
 
-  if (canUseBlock(layout)) {
+  // Plain scalars also satisfy the single-quoted rules and the block character set.
+  if (plainAllowed || canUseSingleQuoted(layout)) mask = setBit(mask, SCALAR_STYLE.SINGLE_QUOTED)
+
+  if (canUseBlock(layout, plainAllowed)) {
     mask = setBit(setBit(mask, SCALAR_STYLE.LITERAL_BLOCK), SCALAR_STYLE.FOLDED_BLOCK)
   }
 
@@ -332,21 +342,19 @@ function isMoreIndented (char: string): boolean {
 }
 
 function foldLine (line: string, width: number): string {
-  if (line === '' || isMoreIndented(line[0])) return line
+  if (line.length <= width || isMoreIndented(line[0])) return line
 
   const breakRe = / [^ \t]/g
-  let match
   let start = 0
-  let end
   let curr = 0
-  let next = 0
   let result = ''
 
-  while ((match = breakRe.exec(line))) {
-    next = match.index
+  while (breakRe.test(line)) {
+    // Each match spans the space and the next UTF-16 code unit.
+    const next = breakRe.lastIndex - 2
 
     if (next - start > width) {
-      end = (curr > start) ? curr : next
+      const end = (curr > start) ? curr : next
       result += `\n${line.slice(start, end)}`
       start = end + 1
     }
@@ -391,20 +399,10 @@ function foldBlockScalar (string: string, width: number): string {
   return result
 }
 
-// Characters escaped in Double-Quoted Style:
-//
-// - the inverse of YAML 1.2.2 [1] c-printable;
-// - TAB, LF and CR, which c-printable includes;
-// - NEL, NBSP, LS, PS and BOM, which are escaped to make invisible content
-//   visible;
-// - double quote and backslash, which must be escaped because they have
-//   syntactic meaning.
-//
-// In Unicode mode, the surrogate range matches unpaired surrogates but does not
-// match either code unit of a valid surrogate pair.
-// https://yaml.org/spec/1.2.2/#rule-c-printable
+// nb-char already excludes LF, CR and BOM. In double quotes we also escape
+// TAB, NEL, NBSP, LS and PS to make them visible, plus double quote and backslash.
 const CHARACTERS_TO_ESCAPE =
-  /["\\\x00-\x1F\x7F-\xA0\u2028\u2029\uD800-\uDFFF\uFEFF\uFFFE\uFFFF]/gu
+  NB_CHAR.sub('\t\x85\xA0\u2028\u2029', '"\\').anyExcept('g')
 
 function escapeCharacter (character: string): string {
   switch (character) {
