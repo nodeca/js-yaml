@@ -43,6 +43,22 @@ describe('Pathological tests', function () {
     })
   })
 
+  describe('Sparse numeric keys', function () {
+    it('loads mappings without quadratic storage conversions', function () {
+      // Jump ahead, then fill backwards. On V8 each group used to switch
+      // the entire mapping to dictionary storage and back to an array.
+      const lines = []
+      for (let group = 1; group <= 800; group++) {
+        for (let i = 0; i < 128; i++) lines.push(`${group * 1100 - i}: a`)
+      }
+
+      const input = lines.join('\n')
+      const start = performance.now()
+      assert.strictEqual(Object.keys(yaml.load(input)).length, lines.length)
+      assert.ok(performance.now() - start < 5000)
+    })
+  })
+
   describe('Merge aliases', function () {
     it('throws YAMLException when merge chain exceeds maxTotalMergeKeys', function () {
       assertYamlException(function () {
