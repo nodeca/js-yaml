@@ -55,68 +55,45 @@ const SRC_C_FLOW_INDICATOR = '[,\\[\\]{}]'
 const SRC_NS_PLAIN_SAFE_FLOW_OUT = SRC_NS_CHAR
 const SRC_NS_PLAIN_SAFE_FLOW_IN = `(?:(?!${SRC_C_FLOW_INDICATOR})${SRC_NS_CHAR})`
 
-// YAML 1.2.2 [126] ns-plain-first(c).
-const SRC_NS_PLAIN_FIRST_FLOW_OUT =
-  `(?:(?:(?!${SRC_C_INDICATOR})${SRC_NS_CHAR})|[?:-](?=${SRC_NS_PLAIN_SAFE_FLOW_OUT}))`
-const SRC_NS_PLAIN_FIRST_FLOW_IN =
-  `(?:(?:(?!${SRC_C_INDICATOR})${SRC_NS_CHAR})|[?:-](?=${SRC_NS_PLAIN_SAFE_FLOW_IN}))`
+// A repeated group anchored at both ends can exhaust the regexp backtracking
+// stack on long scalars (#824). Search for the first violation instead.
+// (?!allowed)[^] matches one disallowed character, including a possible LF.
 
-// YAML 1.2.2 [130] ns-plain-char(c).
-// The production itself requires lookbehind, so these regexps require ES2018 lookbehind support.
-// const SRC_NS_PLAIN_CHAR_FLOW_OUT =
-//   `(?:(?:(?![:#])${SRC_NS_PLAIN_SAFE_FLOW_OUT})|(?<=${SRC_NS_CHAR})#|:(?=${SRC_NS_PLAIN_SAFE_FLOW_OUT}))`
-// const SRC_NS_PLAIN_CHAR_FLOW_IN =
-//   `(?:(?:(?![:#])${SRC_NS_PLAIN_SAFE_FLOW_IN})|(?<=${SRC_NS_CHAR})#|:(?=${SRC_NS_PLAIN_SAFE_FLOW_IN}))`
+// [123]-[125], [134] Flow folding cannot preserve s-white next to a line break.
+const SRC_INVALID_FLOW_FOLD = `${SRC_S_WHITE}\\n|\\n${SRC_S_WHITE}`
 
-// ES2015-compatible alternative without lookbehind: consume each run of hashes
-// together with the preceding non-hash ns-plain-char.
-const SRC_NS_PLAIN_CHAR_FLOW_OUT =
-  `(?:(?:(?![:#])${SRC_NS_PLAIN_SAFE_FLOW_OUT})|:(?=${SRC_NS_PLAIN_SAFE_FLOW_OUT}))#*`
-const SRC_NS_PLAIN_CHAR_FLOW_IN =
-  `(?:(?:(?![:#])${SRC_NS_PLAIN_SAFE_FLOW_IN})|:(?=${SRC_NS_PLAIN_SAFE_FLOW_IN}))#*`
+function invalidPlainPattern (safe: string): RegExp {
+  // [126] ns-plain-first(c).
+  const first = `(?:(?!${SRC_C_INDICATOR})${SRC_NS_CHAR}|[?:-](?=${safe}))`
+  const whiteOrLF = `(?:${SRC_S_WHITE}|\\n)`
 
-// YAML 1.2.2 [132] nb-ns-plain-in-line(c).
-const SRC_NB_NS_PLAIN_IN_LINE_FLOW_OUT = `(?:${SRC_S_WHITE}*${SRC_NS_PLAIN_CHAR_FLOW_OUT})*`
-const SRC_NB_NS_PLAIN_IN_LINE_FLOW_IN = `(?:${SRC_S_WHITE}*${SRC_NS_PLAIN_CHAR_FLOW_IN})*`
+  return new RegExp([
+    `^(?!${first})`,
 
-// YAML 1.2.2 [133] ns-plain-one-line(c).
-const SRC_NS_PLAIN_ONE_LINE_FLOW_OUT =
-  `${SRC_NS_PLAIN_FIRST_FLOW_OUT}#*${SRC_NB_NS_PLAIN_IN_LINE_FLOW_OUT}`
-const SRC_NS_PLAIN_ONE_LINE_FLOW_IN =
-  `${SRC_NS_PLAIN_FIRST_FLOW_IN}#*${SRC_NB_NS_PLAIN_IN_LINE_FLOW_IN}`
-const SRC_NS_PLAIN_ONE_LINE_BLOCK_KEY = SRC_NS_PLAIN_ONE_LINE_FLOW_OUT
-const SRC_NS_PLAIN_ONE_LINE_FLOW_KEY = SRC_NS_PLAIN_ONE_LINE_FLOW_IN
+    // [130] ns-plain-char(c). A colon requires a following ns-plain-safe(c).
+    // A hash requires a preceding ns-char. [126] already excludes a leading hash.
+    `(?!${safe}|${whiteOrLF})[^]`,
+    `:(?!${safe})`,
+    `${whiteOrLF}#`,
 
-// YAML 1.2.2 [134] s-ns-plain-next-line(n,c).
-// ScalarNode.value contains the folded value, not the source text: one source
-// line break became a space, while k > 1 breaks became k - 1 LF characters.
-// The space case is already accepted by [132]; each remaining run of LFs
-// therefore represents a transition to the next non-empty content line in [134].
-const SRC_S_NS_PLAIN_NEXT_LINE_FLOW_OUT =
-  `\\n+${SRC_NS_PLAIN_CHAR_FLOW_OUT}${SRC_NB_NS_PLAIN_IN_LINE_FLOW_OUT}`
-const SRC_S_NS_PLAIN_NEXT_LINE_FLOW_IN =
-  `\\n+${SRC_NS_PLAIN_CHAR_FLOW_IN}${SRC_NB_NS_PLAIN_IN_LINE_FLOW_IN}`
+    // [132]-[135] Each content line must end in a non-space character.
+    // In the folded value a run of LFs separates two non-empty content lines.
+    `${whiteOrLF}$`,
+    SRC_INVALID_FLOW_FOLD
+  ].join('|'), 'u')
+}
 
-// YAML 1.2.2 [135] ns-plain-multi-line(n,c).
-const SRC_NS_PLAIN_MULTI_LINE_FLOW_OUT =
-  `${SRC_NS_PLAIN_ONE_LINE_FLOW_OUT}(?:${SRC_S_NS_PLAIN_NEXT_LINE_FLOW_OUT})*`
-const SRC_NS_PLAIN_MULTI_LINE_FLOW_IN =
-  `${SRC_NS_PLAIN_ONE_LINE_FLOW_IN}(?:${SRC_S_NS_PLAIN_NEXT_LINE_FLOW_IN})*`
-
-// YAML 1.2.2 [131] ns-plain(n,c).
-const NS_PLAIN_FLOW_OUT = new RegExp(`^(?:${SRC_NS_PLAIN_MULTI_LINE_FLOW_OUT})$`, 'u')
-const NS_PLAIN_FLOW_IN = new RegExp(`^(?:${SRC_NS_PLAIN_MULTI_LINE_FLOW_IN})$`, 'u')
-const NS_PLAIN_BLOCK_KEY = new RegExp(`^(?:${SRC_NS_PLAIN_ONE_LINE_BLOCK_KEY})$`, 'u')
-const NS_PLAIN_FLOW_KEY = new RegExp(`^(?:${SRC_NS_PLAIN_ONE_LINE_FLOW_KEY})$`, 'u')
+const INVALID_PLAIN_FLOW_OUT = invalidPlainPattern(SRC_NS_PLAIN_SAFE_FLOW_OUT)
+const INVALID_PLAIN_FLOW_IN = invalidPlainPattern(SRC_NS_PLAIN_SAFE_FLOW_IN)
 
 // YAML 1.2.2 [118]-[125], projected to ScalarNode.value: doubled quotes
 // are already decoded, and flow folding represents content line feeds as LF.
-const NB_SINGLE_ONE_LINE = new RegExp(`^(?:${SRC_NB_JSON})*$`, 'u')
-const NB_SINGLE_MULTI_LINE = new RegExp(`^(?:${SRC_NB_JSON}|\\n)*$`, 'u')
+const INVALID_SINGLE_ONE_LINE = new RegExp(`(?!${SRC_NB_JSON})[^]`, 'u')
+const INVALID_SINGLE_MULTI_LINE = new RegExp(`(?!${SRC_NB_JSON}|\\n)[^]|${SRC_INVALID_FLOW_FOLD}`, 'u')
 
 // YAML 1.2.2 [170]-[182], projected to ScalarNode.value: source line breaks
 // are normalized to LF; every other content character must be nb-char.
-const BLOCK_SCALAR_CONTENT = new RegExp(`^(?:${SRC_NB_CHAR}|\\n)*$`, 'u')
+const INVALID_BLOCK_CHAR = new RegExp(`(?!${SRC_NB_CHAR}|\\n)[^]`, 'u')
 
 // YAML 1.2.2 [206] c-forbidden.
 // https://yaml.org/spec/1.2.2/#912-document-markers
@@ -133,11 +110,12 @@ function canUsePlain (layout: ScalarLayout): boolean {
 
   // Allow null to be rendered as an empty scalar; its tag is checked below.
   if (str !== '') {
-    const nsPlain = layout.isKey
-      ? (layout.flowOnly ? NS_PLAIN_FLOW_KEY : NS_PLAIN_BLOCK_KEY)
-      : (layout.flowOnly ? NS_PLAIN_FLOW_IN : NS_PLAIN_FLOW_OUT)
+    // [131] Plain keys are restricted to a single line.
+    if (layout.isKey && str.includes('\n')) return false
 
-    if (!nsPlain.test(str)) return false
+    const invalidPlain = layout.flowOnly ? INVALID_PLAIN_FLOW_IN : INVALID_PLAIN_FLOW_OUT
+
+    if (invalidPlain.test(str)) return false
     if (layout.shiftOfFirstLine === 0 && C_FORBIDDEN_FIRST_LINE.test(str)) return false
 
     if (layout.shiftOfContent === 0) {
@@ -166,13 +144,9 @@ function canUsePlain (layout: ScalarLayout): boolean {
 
 function canUseSingleQuoted (layout: ScalarLayout): boolean {
   const str = layout.node.value
-  const nbSingleText = layout.isKey ? NB_SINGLE_ONE_LINE : NB_SINGLE_MULTI_LINE
+  const invalidSingle = layout.isKey ? INVALID_SINGLE_ONE_LINE : INVALID_SINGLE_MULTI_LINE
 
-  if (!nbSingleText.test(str)) return false
-
-  // [123]-[125] exclude trailing and leading s-white around a folded break;
-  // single-quoted style has no escape that could preserve it.
-  if (/[ \t]\n|\n[ \t]/.test(str)) return false
+  if (invalidSingle.test(str)) return false
 
   // A decoded LF is rendered through flow folding. At zero continuation
   // indentation, c-forbidden would terminate the quoted scalar.
@@ -187,7 +161,7 @@ function canUseSingleQuoted (layout: ScalarLayout): boolean {
 }
 
 function canUseBlock (layout: ScalarLayout): boolean {
-  if (layout.flowOnly || !BLOCK_SCALAR_CONTENT.test(layout.node.value)) return false
+  if (layout.flowOnly || INVALID_BLOCK_CHAR.test(layout.node.value)) return false
 
   const contentIndent = layout.shiftOfContent - layout.shiftOfParent
 
