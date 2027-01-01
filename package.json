@@ -49,6 +49,6 @@
   "scripts": {
     "lint": "eslint .",
     "test": "npm run lint && node -e \"require('./bower.json'); require('./package.json')\" && mocha -R spec",
-    "build": "rm -rf ./dist && mkdir dist && (echo -n \"/*! $npm_package_name $npm_package_version https://github.com/nodeca/$npm_package_name */\" && browserify -r ./ -s jsyaml) > dist/js-yaml.js && uglifyjs dist/js-yaml.js -c -m --comments '/^!/' > dist/js-yaml.min.js"
+    "build": "rm -rf ./dist && mkdir dist && (echo -n \"/*! $npm_package_name https://github.com/nodeca/$npm_package_name */\" && browserify -r ./ -s jsyaml) > dist/js-yaml.js && uglifyjs dist/js-yaml.js -c -m --comments '/^!/' > dist/js-yaml.min.js"
   }
 }
