@@ -24,3 +24,9 @@ it('should not emit spaces between key: value and quote keys using condenseFlow:
   )
   assert.deepStrictEqual(yaml.load(objectDump), object)
 })
+
+it('should escape keys exactly once with condenseFlow (#786)', function () {
+  const object = { 'a"b': 1, 'a\\b': 2, '*x': 3 }
+  const output = yaml.dump(object, { flowLevel: 0, condenseFlow: true })
+  assert.deepStrictEqual(yaml.load(output), object)
+})
